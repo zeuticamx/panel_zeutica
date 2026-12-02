@@ -2,8 +2,158 @@
 // Edita lo que antes eran constantes de api_zeutica1/jobs/meli_stock.py: interruptor del job, modo prueba
 // (dry-run), hora, publicaciones ignoradas y multiplicadores. Cualquier sesión puede ver y editar (decidido);
 // el backend registra al usuario del token en la bitácora. El job lee esta configuración una vez por corrida.
-// Las reglas (15 % / 8 % TAP, multiplicador, ignorado gana sobre multiplicador) las aplica el backend.
+// Las reglas (porcentajes editables aquí: % del stock, % TAP, umbral de cambio y mínimo; multiplicador;
+// ignorado gana sobre multiplicador) las aplica el backend.
 const { useState: mst_uS, useEffect: mst_uE, useMemo: mst_uM, useCallback: mst_uC, useRef: mst_uR } = React;
+
+// ---- Tarjeta de reglas de publicación (porcentajes) ----
+// Cualquier sesión puede editarlas; el backend valida igual y deja la auditoría (solo la ve gerencia).
+const MST_CAMPOS = [
+  { id: 'pct_stock', etiqueta: '% del stock a publicar', ayuda: 'De los paquetes en bodega, qué porcentaje se publica en MeLi.', sufijo: '%' },
+  { id: 'pct_tap', etiqueta: '% para tapetes TAP', ayuda: 'Mismo cálculo, para SKU TAP con publicación de tipo numérico.', sufijo: '%' },
+  { id: 'umbral_cambio', etiqueta: 'Umbral de cambio', ayuda: 'Solo se actualiza MeLi si el stock cambia más que esto (reabastecer o agotar siempre actualizan).', sufijo: '%' },
+  { id: 'minimo_publicar', etiqueta: 'Mínimo a publicar', ayuda: 'Piezas que se publican si hay paquetes pero el porcentaje da 0 (0 = no forzar).', sufijo: 'pzas' },
+];
+
+function MstReglas({ cfg, ocupado, onGuardar }) {
+  const L = window.meliStockLogica;
+  const guardadas = L.reglasAFormulario(cfg.reglas);
+  const clave = JSON.stringify(guardadas);
+  const [form, setForm] = mst_uS(guardadas);
+  const base = mst_uR(clave);
+  const [errores, setErrores] = mst_uS({});
+
+  // Si la config cambia desde afuera (recarga, otra persona) se refresca el formulario,
+  // salvo que haya ediciones sin guardar.
+  mst_uE(() => {
+    setForm(f => (JSON.stringify(f) === base.current ? guardadas : f));
+    base.current = clave;
+  }, [clave]);
+
+  const cambio = L.armarCambioReglas(form, cfg.reglas);          // null = inválido, {} = sin cambios
+  const hayCambios = cambio ? Object.keys(cambio).length > 0 : JSON.stringify(form) !== clave;
+  const ejemplo = L.ejemploReglas(form);
+  const defecto = L.reglasAFormulario(cfg.reglas_defecto || L.REGLAS_DEFECTO);
+  const esDefecto = JSON.stringify(form) === JSON.stringify(defecto);
+
+  const cambiar = (campo, valor) => {
+    setForm(f => ({ ...f, [campo]: valor }));
+    setErrores(e => ({ ...e, [campo]: '' }));
+  };
+
+  const guardar = () => {
+    const { errores: errs } = L.validarReglas(form);
+    setErrores(errs);
+    if (Object.keys(errs).length) return;
+    if (!cambio || Object.keys(cambio).length === 0) return;
+    onGuardar(cambio);
+  };
+
+  return (
+    <div className="card mst-reglas">
+      <div className="card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <h3 className="card-title">Reglas de publicación</h3>
+          <p className="card-subtitle" style={{ fontSize: 11 }}>
+            Qué parte del stock de bodega se publica en Mercado Libre y cuándo se actualiza. Aplican desde la siguiente corrida.
+          </p>
+        </div>
+      </div>
+      <div className="mst-reglas-grid">
+        {MST_CAMPOS.map(c => (
+          <div className="field" key={c.id}>
+            <label className="field-label" htmlFor={`mst-regla-${c.id}`}>{c.etiqueta}</label>
+            <div className="mst-regla-entrada">
+              <input id={`mst-regla-${c.id}`} className="input mono" inputMode="numeric" value={form[c.id]} disabled={ocupado}
+                onChange={e => cambiar(c.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') guardar(); }}/>
+              <span className="mst-sufijo">{c.sufijo}</span>
+            </div>
+            <span className="td-muted" style={{ fontSize: 11 }}>{c.ayuda}</span>
+            {errores[c.id] && <div className="crm-error">{errores[c.id]}</div>}
+          </div>
+        ))}
+      </div>
+      {ejemplo && <div className="mst-ejemplo">{ejemplo}</div>}
+      {!cfg.dry_run && cfg.habilitado && hayCambios && (
+        <div className="td-muted" style={{ fontSize: 11, padding: '0 20px' }}>El modo prueba está apagado: la siguiente corrida publicará con estos valores de verdad.</div>
+      )}
+      <div className="mst-reglas-acciones">
+        <button className="btn btn-primary btn-sm" disabled={ocupado || !hayCambios} onClick={guardar}>Guardar reglas</button>
+        <button className="btn btn-ghost btn-sm" disabled={ocupado || esDefecto} onClick={() => { setForm(defecto); setErrores({}); }}
+          title="Pone los valores con los que nació el job; falta guardar">Valores originales</button>
+      </div>
+    </div>
+  );
+}
+
+// ---- Auditoría de las reglas (solo gerencia) ----
+function MstAuditoria({ version }) {
+  const L = window.meliStockLogica;
+  const [abierta, setAbierta] = mst_uS(false);
+  const [filas, setFilas] = mst_uS(null);
+  const [cargando, setCargando] = mst_uS(false);
+  const [error, setError] = mst_uS('');
+  const reqRef = mst_uR(0);
+
+  const cargar = mst_uC(async () => {
+    const id = ++reqRef.current;
+    setCargando(true);
+    const r = await window.api.meliStockAuditoriaReglas(100);
+    if (id !== reqRef.current) return;
+    setCargando(false);
+    if (r.ok) { setFilas(r.data?.datos || []); setError(''); }
+    else setError(r.detalle || r.error || 'No se pudo cargar la auditoría');
+  }, []);
+
+  // Bajo demanda: al abrir, y de nuevo cada vez que la configuración cambia (nueva versión).
+  mst_uE(() => { if (abierta) cargar(); }, [abierta, version, cargar]);
+
+  return (
+    <div className="card mst-auditoria">
+      <div className="card-header">
+        <div>
+          <h3 className="card-title">Auditoría de reglas</h3>
+          <p className="card-subtitle" style={{ fontSize: 11 }}>Quién cambió cada porcentaje, cuándo y de qué valor a cuál. Solo gerencia.</p>
+        </div>
+        <button className="btn btn-ghost btn-sm" onClick={() => setAbierta(a => !a)} aria-expanded={abierta}>
+          {abierta ? 'Ocultar' : 'Ver historial'}
+        </button>
+      </div>
+      {abierta && (
+        <div className="table-wrap">
+          {cargando && !filas && <div className="td-muted" style={{ padding: 16 }}><span className="spinner"/> Cargando...</div>}
+          {error && (
+            <div className="mst-error">
+              <div className="crm-error">{error}</div>
+              <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={cargar}>Reintentar</button>
+            </div>
+          )}
+          {!error && filas && filas.length === 0 && (
+            <div className="empty mst-vacio">
+              <div className="empty-icon"><Icon name="check"/></div>
+              <div>Sin cambios registrados</div>
+              <div className="empty-detail">Los porcentajes siguen con los valores originales.</div>
+            </div>
+          )}
+          {!error && filas && filas.length > 0 && (
+            <table className="table">
+              <thead><tr><th>Fecha</th><th>Usuario</th><th>Cambio</th></tr></thead>
+              <tbody>
+                {filas.map(f => (
+                  <tr key={f.id}>
+                    <td className="td-muted">{f.fecha ? new Date(f.fecha).toLocaleString('es-MX') : '—'}</td>
+                    <td>{f.usuario}</td>
+                    <td className="mono">{L.textoAuditoria(f)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ---- Tarjeta de publicaciones ignoradas ----
 function MstIgnorados({ lista, enAmbas, ocupado, onAgregar, onQuitar }) {
@@ -279,6 +429,7 @@ function PageMeliStock({ user }) {
   );
 
   const estado = L.estadoJob(cfg);
+  const esGerencia = (window.AppShell?.GERENCIA_USERS || []).includes(user);   // solo oculta; el backend da 403 igual
   const enAmbas = cfg?.en_ambas || [];
 
   return (
@@ -365,6 +516,12 @@ function PageMeliStock({ user }) {
             {errorHora && <div className="crm-error">{errorHora}</div>}
             {!cfg.dry_run && cfg.habilitado && <div className="td-muted" style={{ fontSize: 11 }}>El modo prueba está apagado: la corrida programada publica de verdad.</div>}
           </div>
+
+          {cfg.reglas
+            ? <MstReglas cfg={cfg} ocupado={ocupado}
+                onGuardar={(cambio) => guardarConfig(cambio, 'Reglas guardadas: aplican desde la siguiente corrida')}/>
+            : <div className="zt-aviso mst-aviso">El servidor aún no expone las reglas de publicación: actualiza la API para poder editarlas.</div>}
+          {cfg.reglas && esGerencia && <MstAuditoria version={cfg.version}/>}
 
           {enAmbas.length > 0 && (
             <div className="zt-aviso mst-aviso">

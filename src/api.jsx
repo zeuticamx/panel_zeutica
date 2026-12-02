@@ -659,7 +659,12 @@ const api = {
   async meliStockConfig() {
     return tryFetch('/zeutica/meli-stock/config');
   },
-  // datos = { habilitado, dry_run, hora: 'HH:MM', version } (409 si la versión es vieja)
+  // Quién cambió cada porcentaje, cuándo y de qué a qué (solo gerencia; 403 al resto).
+  async meliStockAuditoriaReglas(limite = 100) {
+    return tryFetch(`/zeutica/meli-stock/reglas/auditoria?limite=${encodeURIComponent(limite)}`);
+  },
+  // datos = { habilitado, dry_run, hora: 'HH:MM', version, [pct_stock, pct_tap, umbral_cambio, minimo_publicar] }
+  // (409 si la versión es vieja; las reglas son opcionales: las que no se mandan no se tocan)
   async meliStockGuardarConfig(datos) {
     return tryFetch('/zeutica/meli-stock/config', { method: 'PUT', body: JSON.stringify(datos) });
   },

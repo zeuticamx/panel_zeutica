@@ -62,3 +62,59 @@ test('textoCorrida traduce el estado y tolera datos vacíos', () => {
   assert.match(L.textoCorrida({ estado: 'deshabilitado', fin: '2026-11-19T20:00:00-06:00' }), /^Omitida \(job apagado\) · /);
   assert.equal(L.textoCorrida({ estado: 'raro' }), 'raro');
 });
+
+// ---- Reglas de publicación (porcentajes) ----
+
+test('validarPorcentaje acepta enteros de 1 a 100 y rechaza lo demás', () => {
+  assert.deepEqual(L.validarPorcentaje('15'), { valor: 15 });
+  assert.deepEqual(L.validarPorcentaje(' 100 '), { valor: 100 });
+  for (const malo of ['0', '101', '12.5', 'abc', '', null, '-3', '1e1']) {
+    assert.ok(L.validarPorcentaje(malo).error, `debería rechazar ${malo}`);
+  }
+});
+
+test('validarMinimo acepta 0 a 100', () => {
+  assert.deepEqual(L.validarMinimo('0'), { valor: 0 });
+  assert.deepEqual(L.validarMinimo('2'), { valor: 2 });
+  assert.ok(L.validarMinimo('101').error);
+  assert.ok(L.validarMinimo('1.5').error);
+});
+
+test('reglasAFormulario usa los defaults si faltan y todo como texto', () => {
+  assert.deepEqual(L.reglasAFormulario({ pct_stock: 20 }),
+    { pct_stock: '20', pct_tap: '8', umbral_cambio: '50', minimo_publicar: '2' });
+  assert.deepEqual(L.reglasAFormulario(null), L.reglasAFormulario(L.REGLAS_DEFECTO));
+});
+
+test('validarReglas reporta el error de cada campo inválido', () => {
+  const { errores, valores } = L.validarReglas({ pct_stock: '0', pct_tap: '8', umbral_cambio: 'x', minimo_publicar: '2' });
+  assert.deepEqual(Object.keys(errores).sort(), ['pct_stock', 'umbral_cambio']);
+  assert.deepEqual(valores, { pct_tap: 8, minimo_publicar: 2 });
+});
+
+test('armarCambioReglas manda solo lo que cambió; {} sin cambios; null si es inválido', () => {
+  const original = { pct_stock: 15, pct_tap: 8, umbral_cambio: 50, minimo_publicar: 2 };
+  assert.deepEqual(L.armarCambioReglas(L.reglasAFormulario(original), original), {});
+  assert.deepEqual(L.armarCambioReglas({ ...L.reglasAFormulario(original), pct_stock: '20', minimo_publicar: '0' }, original),
+    { pct_stock: 20, minimo_publicar: 0 });
+  assert.equal(L.armarCambioReglas({ ...L.reglasAFormulario(original), pct_tap: '0' }, original), null);
+});
+
+test('publicado replica el cálculo entero del backend', () => {
+  assert.equal(L.publicado(100, 15, 2), 15);
+  assert.equal(L.publicado(20, 15, 2), 3);   // 0.15 * 20 en float da 3.0000000000000004
+  assert.equal(L.publicado(3, 15, 2), 2);    // el % da 0 -> mínimo
+  assert.equal(L.publicado(3, 15, 0), 0);    // mínimo 0: no fuerza publicación
+  assert.equal(L.publicado(0, 15, 2), 0);    // sin paquetes no hay mínimo
+});
+
+test('ejemploReglas da texto con reglas válidas y vacío si no lo son', () => {
+  const f = L.reglasAFormulario(L.REGLAS_DEFECTO);
+  assert.equal(L.ejemploReglas(f), 'Con 100 paquetes en bodega se publican 15 (8 en un tapete TAP). Con 3 paquetes se publican 2.');
+  assert.equal(L.ejemploReglas({ ...f, pct_stock: '' }), '');
+});
+
+test('textoAuditoria muestra campo y cambio', () => {
+  assert.equal(L.textoAuditoria({ campo: 'pct_stock', etiqueta: '% del stock', valor_anterior: 15, valor_nuevo: 20 }), '% del stock: 15 → 20');
+  assert.equal(L.textoAuditoria({ campo: 'pct_tap', valor_anterior: null, valor_nuevo: 9 }), '% TAP: — → 9');
+});

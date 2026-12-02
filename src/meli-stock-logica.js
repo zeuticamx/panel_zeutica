@@ -1,6 +1,6 @@
 // ===== Stock MeLi: configuración del job =====
 // Dual: global en el navegador (window.meliStockLogica) y CommonJS en tests.
-// Las reglas de negocio (15 % / 8 % TAP, multiplicador, ignorados) las aplica el backend
+// Las reglas de negocio (% del stock / % TAP / umbral / mínimo, multiplicador, ignorados) las aplica el backend
 // (api_zeutica1/jobs/meli_stock.py). Aquí solo se validan los formularios con las mismas reglas
 // que el backend (aviso temprano; manda el backend), se filtra y se da formato.
 (function (root) {
@@ -32,6 +32,97 @@
 
   function validarHora(valor) {
     return HORA_RE.test(String(valor == null ? '' : valor).trim()) ? '' : 'La hora debe tener el formato HH:MM (24 horas)';
+  }
+
+  // ---- Reglas de publicación (porcentajes) ----
+  // Espejo de jobs/meli_stock.py (REGLAS_DEFECTO, validar_porcentaje, validar_minimo,
+  // calcular_nuevo_stock): aviso temprano; manda el backend.
+  const PCT_MIN = 1;
+  const PCT_MAX = 100;
+  const MINIMO_MIN = 0;
+  const MINIMO_MAX = 100;
+  const REGLAS_DEFECTO = { pct_stock: 15, pct_tap: 8, umbral_cambio: 50, minimo_publicar: 2 };
+  const CAMPOS_REGLAS = ['pct_stock', 'pct_tap', 'umbral_cambio', 'minimo_publicar'];
+  const ETIQUETAS_REGLAS = {
+    pct_stock: '% del stock', pct_tap: '% TAP', umbral_cambio: 'Umbral de cambio', minimo_publicar: 'Mínimo a publicar',
+  };
+
+  function entero(valor, min, max, mensaje) {
+    const t = String(valor == null ? '' : valor).trim();
+    if (!/^\d+$/.test(t)) return { error: mensaje };
+    const n = Number(t);
+    if (n < min || n > max) return { error: mensaje };
+    return { valor: n };
+  }
+
+  // { valor } o { error } para un porcentaje (entero 1–100).
+  function validarPorcentaje(valor) {
+    return entero(valor, PCT_MIN, PCT_MAX, `Escribe un entero entre ${PCT_MIN} y ${PCT_MAX}`);
+  }
+
+  // { valor } o { error } para el mínimo a publicar (entero 0–100).
+  function validarMinimo(valor) {
+    return entero(valor, MINIMO_MIN, MINIMO_MAX, `Escribe un entero entre ${MINIMO_MIN} y ${MINIMO_MAX}`);
+  }
+
+  function validarCampoRegla(campo, valor) {
+    return campo === 'minimo_publicar' ? validarMinimo(valor) : validarPorcentaje(valor);
+  }
+
+  // Formulario { campo: texto } desde la config guardada (texto, para los <input>).
+  function reglasAFormulario(reglas) {
+    const r = { ...REGLAS_DEFECTO, ...(reglas || {}) };
+    const f = {};
+    CAMPOS_REGLAS.forEach(c => { f[c] = String(r[c]); });
+    return f;
+  }
+
+  // { errores: { campo: motivo }, valores: { campo: n } } — valores solo si ese campo es válido.
+  function validarReglas(form) {
+    const errores = {};
+    const valores = {};
+    CAMPOS_REGLAS.forEach(c => {
+      const v = validarCampoRegla(c, form && form[c]);
+      if (v.error) errores[c] = v.error; else valores[c] = v.valor;
+    });
+    return { errores, valores };
+  }
+
+  // Solo los campos que cambiaron respecto a lo guardado ({} = sin cambios); así no se pisa
+  // lo que otra persona editó. Lanza si el formulario no es válido (validar antes).
+  function armarCambioReglas(form, original) {
+    const { errores, valores } = validarReglas(form);
+    if (Object.keys(errores).length) return null;
+    const base = { ...REGLAS_DEFECTO, ...(original || {}) };
+    const cambio = {};
+    CAMPOS_REGLAS.forEach(c => { if (valores[c] !== base[c]) cambio[c] = valores[c]; });
+    return cambio;
+  }
+
+  // Piezas que se publicarían con `paquetes` en bodega (aritmética entera, igual que el backend).
+  function publicado(paquetes, pct, minimo) {
+    const p = Math.max(0, Math.floor(Number(paquetes) || 0));
+    let n = Math.floor((p * pct) / 100);
+    if (p > 0 && n === 0) n = minimo;
+    return n;
+  }
+
+  // Texto de ejemplo vivo para la tarjeta, o '' si el formulario aún no es válido.
+  function ejemploReglas(form, paquetes) {
+    const p = paquetes == null ? 100 : paquetes;
+    const { errores, valores } = validarReglas(form);
+    if (Object.keys(errores).length) return '';
+    const normal = publicado(p, valores.pct_stock, valores.minimo_publicar);
+    const tap = publicado(p, valores.pct_tap, valores.minimo_publicar);
+    const pocos = publicado(3, valores.pct_stock, valores.minimo_publicar);
+    return `Con ${p} paquetes en bodega se publican ${normal} (${tap} en un tapete TAP). Con 3 paquetes se publican ${pocos}.`;
+  }
+
+  // Texto de una fila de la auditoría: «ana · % del stock: 15 → 20».
+  function textoAuditoria(fila) {
+    const ant = fila.valor_anterior == null ? '—' : fila.valor_anterior;
+    const etiqueta = fila.etiqueta || ETIQUETAS_REGLAS[fila.campo] || fila.campo;
+    return `${etiqueta}: ${ant} → ${fila.valor_nuevo}`;
   }
 
   // Filtro por texto sobre código, SKU y nota (sin acentos ni mayúsculas).
@@ -72,6 +163,9 @@
   const mod = {
     MULT_MIN, MULT_MAX,
     normalizarId, validarId, validarMultiplicador, validarHora,
+    PCT_MIN, PCT_MAX, MINIMO_MIN, MINIMO_MAX, REGLAS_DEFECTO, CAMPOS_REGLAS, ETIQUETAS_REGLAS,
+    validarPorcentaje, validarMinimo, reglasAFormulario, validarReglas, armarCambioReglas,
+    publicado, ejemploReglas, textoAuditoria,
     filtrar, yaEnLista, estadoJob, textoCorrida,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = mod;

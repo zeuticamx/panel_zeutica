@@ -50,7 +50,7 @@
   }
 
   // Espejo de USUARIOS_VISORES del backend: solo ven el cronómetro de los cronometrados.
-  const USUARIOS_VISORES = ['ventas'];
+  const USUARIOS_VISORES = ['cecilia','fparra'];
   const esVisor = (usuario) => USUARIOS_VISORES.includes(normal(usuario));
 
   const mod = { USUARIOS_CRONOMETRO, USUARIOS_VISORES, esVisor, seCronometra, puedeRevisarTiempos, formatearDuracion, segundosEnVivo, formatearMarca, notaKpi };

@@ -10,6 +10,15 @@
 .mst-hora { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .mst-hora .input { width: 110px; }
 
+.mst-reglas, .mst-auditoria { margin-top: 16px; }
+.mst-reglas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; padding: 0 20px 12px; }
+.mst-reglas-grid .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mst-regla-entrada { display: flex; align-items: center; gap: 8px; }
+.mst-regla-entrada .input { width: 90px; }
+.mst-sufijo { font-size: 12px; color: var(--fg-2); }
+.mst-ejemplo { margin: 0 20px 12px; padding: 8px 12px; font-size: 12px; color: var(--fg-1, var(--fg-0)); background: var(--bg-2, rgba(128,128,128,.08)); border-radius: 6px; }
+.mst-reglas-acciones { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 16px; }
+
 .mst-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
 @media (max-width: 1000px) { .mst-grid { grid-template-columns: minmax(0, 1fr); } }
 
