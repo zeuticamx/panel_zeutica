@@ -130,7 +130,7 @@ function PageMercadoAds({ user }) {
   const Z = window.zentorLogica;
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
-  const gerencia = window.AppShell.GERENCIA_USERS.includes(user);
+  const gerencia = !!user; // Motor Zentor abierto a todas las sesiones (backend ya no exige gerencia)
 
   const [rango, setRango] = ma_uS(() => Z.rangoPorDefecto());
   const [consulta, setConsulta] = ma_uS(rango);          // el rango que se está viendo
