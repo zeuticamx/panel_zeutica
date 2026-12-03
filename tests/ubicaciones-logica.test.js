@@ -113,3 +113,16 @@ test('validarTraspaso exige origen, destino distinto y stock suficiente', () => 
   assert.match(ubi.validarTraspaso({ ...base, cantidad: 11 }), /disponible: 10/);
   assert.equal(ubi.validarTraspaso({ ...base, cantidad: '10' }), null);
 });
+
+test('esOficina reconoce variantes (0ficina, OFICINA, acentos, espacios)', () => {
+  for (const w of ['Oficina', '0ficina', 'OFICINA', ' oficina ', 'Ofícina', 'Of1cina', 'OFIC1NA', 'ofi-cina'])
+    assert.equal(ubi.esOficina(w), true, w);
+  for (const w of ['A1-03', 'Oficina 2', 'Ofic', '', null, undefined, 'Bodega'])
+    assert.equal(ubi.esOficina(w), false, String(w));
+});
+
+test('una tarjeta Oficina en negativo cuenta como negativa; en otras celdas sigue en 0', () => {
+  assert.equal(ubi.calcularTotalPiezas(-3, 'X', '0ficina'), -3);
+  assert.equal(ubi.calcularTotalPiezas(-3, 'X', 'A1-03'), 0);
+  assert.equal(ubi.sumarTotalPiezas([{ cantidad: 5, warehouse_id: 'A1' }, { cantidad: -2, warehouse_id: 'OFICINA' }], 'X'), 48);
+});

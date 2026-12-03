@@ -11,9 +11,12 @@
     ESPFARBLA: 1,
   };
 
-  // Regla: en la ubicación "Oficina" (sin importar mayúsculas) la cantidad se multiplica por 1.
+  // Regla: en la ubicación "Oficina" la cantidad se multiplica por 1. El reconocimiento es tolerante
+  // (Oficina, 0ficina, OFICINA, ' oficina ', Ofícina…): ESPEJO de servicios/oficina_logica.py.
   function esOficina(warehouseId) {
-    return String(warehouseId ?? '').trim().toLowerCase() === 'oficina';
+    const t = String(warehouseId ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]/g, '').replace(/[01l4]/g, (c) => ({ 0: 'o', 1: 'i', l: 'i', 4: 'a' }[c]));
+    return t === 'oficina';
   }
 
   function obtenerMultiplo(sku, warehouseId) {
@@ -26,7 +29,9 @@
 
   function calcularTotalPiezas(cantidad, sku, warehouseId) {
     const n = Number(cantidad);
-    if (!Number.isFinite(n) || n < 0) return 0;
+    if (!Number.isFinite(n)) return 0;
+    // Solo la tarjeta Oficina puede quedar en negativo (las ventas la descuentan): ahí el negativo cuenta.
+    if (n < 0 && !esOficina(warehouseId)) return 0;
     return n * obtenerMultiplo(sku, warehouseId);
   }
 
