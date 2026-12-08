@@ -55,7 +55,8 @@
   const tipo = (key) => porKey(TIPOS, key);
   const tipoEvento = (key) => porKey(TIPOS_EVENTO, key);
   const etiquetaEtapa = (key) => etapa(key)?.label || 'Sin etapa';
-  const etiquetaTipo = (key) => tipo(key)?.label || key || '';
+  // `nota` la crea el volcado del seguimiento anterior (spec 002): solo se lee, no se ofrece al capturar.
+  const etiquetaTipo = (key) => tipo(key)?.label || (key === 'nota' ? 'Nota' : key || '');
   const etiquetaTipoEvento = (key) => tipoEvento(key)?.label || key || '';
   const etiquetaResultado = (key) => porKey(RESULTADOS, key)?.label || '';
 
@@ -232,6 +233,7 @@
   function armarPayloadInteraccion(form) {
     const p = { cliente_id: Number(form.cliente_id), tipo: form.tipo };
     const texto = (v) => String(v ?? '').trim();
+    if (texto(form.cotizacion_codigo)) p.cotizacion_codigo = texto(form.cotizacion_codigo);
     if (form.resultado) p.resultado = form.resultado;
     if (texto(form.notas)) p.notas = texto(form.notas);
     if (texto(form.proxima_accion)) p.proxima_accion = texto(form.proxima_accion);
@@ -242,6 +244,10 @@
     }
     return p;
   }
+
+  // Comparación de nombres sin acentos, mayúsculas ni espacios repetidos (confirmación al ligar cotización).
+  const normNombre = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+  const nombresIguales = (a, b) => !!normNombre(a) && normNombre(a) === normNombre(b);
 
   const minus = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -352,7 +358,7 @@
     etapa, tipo, tipoEvento, etiquetaEtapa, etiquetaTipo, etiquetaTipoEvento, etiquetaResultado,
     fechaISO, hoyISO, sumarDias, rangoPreset, textoAtraso,
     validarInteraccion, armarPayloadInteraccion, validarEvento, armarPayloadEvento,
-    puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,
+    nombresIguales, puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,
     validarSeguimientoEdicion, armarPayloadSeguimientoEdicion,
     aInputLocal, aLas9, claveDia, mismoDia, lunesSemana, diasGrillaMes, diasSemana,
     rangoVista, moverAncla, tituloRango,

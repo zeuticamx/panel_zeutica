@@ -190,8 +190,6 @@ function PageCotizaciones({ user }) {
   const [nuevoComplemento, setNuevoComplemento] = rp_uS('');
   const [nuevoPago, setNuevoPago] = rp_uS('');
   const [savingComplemento, setSavingComplemento] = rp_uS(false);
-  const [seguimientoEdit, setSeguimientoEdit] = rp_uS({});
-  const [seguimientoSaving, setSeguimientoSaving] = rp_uS(null);
   // Cancelar (inactivar, no se elimina): cotización cuyo modal de motivo está abierto, y el
   // código que está cancelándose / reactivándose (bloquea los botones de esa fila).
   const [cancelarModal, setCancelarModal] = rp_uS(null);
@@ -199,6 +197,12 @@ function PageCotizaciones({ user }) {
   const [cancelando, setCancelando] = rp_uS(null);
   const gerencia = window.AppShell.GERENCIA_USERS.includes(user);
   const CL = window.cotizacionLogica;
+  // Registrar interacción desde una cotización abierta: { cot, cliente }.
+  const [registroCot, setRegistroCot] = rp_uS(null);
+  // Orden principal de las vendidas: { codigo: undefined (sin consultar) | null (sin orden) | orden }.
+  const [ordenes, setOrdenes] = rp_uS({});
+  const ordenesPedidas = rp_uR(new Set());
+  const [reabriendo, setReabriendo] = rp_uS(null);
   // Envío Skydropx: cotización abierta en el modal y guías ya generadas por código.
   // El estatus lo mantiene el webhook en la BD, así que la fuente de verdad es el
   // backend (el navegador no puede recibir la notificación de Skydropx).
@@ -210,6 +214,14 @@ function PageCotizaciones({ user }) {
   const [saldoSky, setSaldoSky] = rp_uS(null);
 
   rp_uE(() => { (async () => setCots(await window.api.cotizaciones()))(); }, []);
+
+  // «Ver cotización» de Órdenes de venta deja el folio en sessionStorage: se precarga la búsqueda
+  // y se muestran todas (la cotización puede estar vendida o cancelada).
+  rp_uE(() => {
+    let folio = null;
+    try { folio = sessionStorage.getItem('zeutica-buscar-cotizacion'); sessionStorage.removeItem('zeutica-buscar-cotizacion'); } catch {}
+    if (folio) { setQ(folio); setEstado('todos'); }
+  }, []);
 
   // Valores de relación tal como están en BD: sirven de base para saber qué cambió el usuario.
   const cotValoresOriginales = (cot) => ({
@@ -498,32 +510,6 @@ function PageCotizaciones({ user }) {
     }
   };
 
-  // Seguimiento: catálogo (select) + detalle libre si es OTROS. `seguimientoEdit[codigo]` es el
-  // borrador {valor, otros}; sin borrador se muestra lo guardado (cotizacionLogica.seguimientoDe).
-  const soltarBorradorSeguimiento = (codigo) =>
-    setSeguimientoEdit(prev => { const n = { ...prev }; delete n[codigo]; return n; });
-
-  const guardarSeguimiento = async (codigo, borrador) => {
-    const L = window.cotizacionLogica;
-    const cot = cots.find(c => c.codigo_cotizacion === codigo);
-    if (!cot || seguimientoSaving) return;
-    const v = L.validarSeguimiento(borrador.valor, borrador.otros);
-    if (!v.ok) { toast.error(v.motivo); return; }
-    if (L.mismoSeguimiento(L.seguimientoDe(cot), borrador)) { soltarBorradorSeguimiento(codigo); return; }
-    const p = L.armarPayloadSeguimiento(borrador.valor, borrador.otros);
-    setSeguimientoSaving(codigo);
-    const r = await window.api.actualizarSeguimiento(codigo, p.seguimiento, user, p.seguimiento_otros);
-    setSeguimientoSaving(null);
-    if (r.ok) {
-      setCots(prev => prev.map(c => c.codigo_cotizacion === codigo
-        ? { ...c, seguimiento: p.seguimiento, seguimiento_otros: p.seguimiento_otros } : c));
-      soltarBorradorSeguimiento(codigo);
-    } else {
-      soltarBorradorSeguimiento(codigo); // vuelve a lo guardado
-      toast.error(`No se pudo guardar el seguimiento de ${codigo}`, r.error);
-    }
-  };
-
   // Recarga la lista del backend: la cancelación la puede mover otra persona.
   const recargarCotizaciones = async () => setCots(await window.api.cotizaciones());
 
@@ -608,6 +594,49 @@ function PageCotizaciones({ user }) {
     if (q && !`${c.codigo_cotizacion} ${c.empresa}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
   });
+  // Orden principal de las vendidas visibles (404 = sin orden, marca manual). Se consulta una vez por
+  // folio y en tandas de 50 como máximo, para no inundar al backend con una lista larga.
+  rp_uE(() => {
+    const pendientes = filtered
+      .filter(c => c.vendido && !CL.estaCancelada(c) && !ordenesPedidas.current.has(c.codigo_cotizacion))
+      .slice(0, 50).map(c => c.codigo_cotizacion);
+    pendientes.forEach(async (codigo) => {
+      ordenesPedidas.current.add(codigo);
+      const r = await window.api.ordenPorCotizacion(codigo);
+      if (r.ok) setOrdenes(prev => ({ ...prev, [codigo]: r.data }));
+      else if (r.status === 404) setOrdenes(prev => ({ ...prev, [codigo]: null }));
+      else ordenesPedidas.current.delete(codigo); // error de red: se reintenta en el siguiente cambio de lista
+    });
+  }, [cots, estado, q]);
+
+  const verOrden = (orden) => {
+    try { sessionStorage.setItem('zeutica-buscar-orden', orden.folio || ''); } catch {}
+    window.dispatchEvent(new CustomEvent('zeutica-navegar', { detail: { pagina: 'ordenes_venta' } }));
+  };
+
+  const reabrirCotizacion = (c) => askConfirm(
+    `¿Reabrir la cotización ${c.codigo_cotizacion}? Dejará de estar vendida y volverá a poder venderse. Si tiene una orden de venta activa, primero hay que cancelar la venta.`,
+    async () => {
+      setReabriendo(c.codigo_cotizacion);
+      const r = await window.api.reabrirCotizacion(c.codigo_cotizacion);
+      setReabriendo(null);
+      if (r.ok) toast.success('Cotización reabierta', c.codigo_cotizacion);
+      else toast.error(`No se pudo reabrir ${c.codigo_cotizacion}`, r.detalle || r.error);
+      if (r.ok || r.status === 404 || r.status === 409) {
+        ordenesPedidas.current.delete(c.codigo_cotizacion);
+        setOrdenes(prev => { const n = { ...prev }; delete n[c.codigo_cotizacion]; return n; });
+        await recargarCotizaciones();
+      }
+    });
+
+  const abrirRegistro = (c) => {
+    // Se usa el cliente_id guardado en la cotización; si es NULL (histórica sin ligar) se intenta
+    // por nombre exacto. Sin coincidencia, el modal deja elegir cliente y confirma si el nombre difiere.
+    const cliente = (c.cliente_id != null && clientes.find(cl => cl.id === c.cliente_id))
+      || clientes.find(cl => cl.nombre === c.empresa) || null;
+    setRegistroCot({ cot: c, cliente: cliente ? { id: cliente.id, nombre: cliente.nombre } : null });
+  };
+
   // El pipeline solo cuenta lo que sigue vivo: una cotización vencida o cancelada ya no es
   // negocio por cerrar. Contarlas infla el valor con cotizaciones muertas y
   // vuelve el número inútil para decidir.
@@ -1052,6 +1081,14 @@ function PageCotizaciones({ user }) {
         </div>
       )}
 
+      {registroCot && (
+        <window.CrmRegistroModal
+          cliente={registroCot.cliente}
+          cotizacion={{ codigo: registroCot.cot.codigo_cotizacion, empresa: registroCot.cot.empresa }}
+          onClose={() => setRegistroCot(null)}
+          onSaved={() => recargarCotizaciones()}/>
+      )}
+
       {cancelarModal && (
         <div className="modal-backdrop" onClick={cerrarCancelar}>
           <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
@@ -1224,45 +1261,41 @@ function PageCotizaciones({ user }) {
                       </span>
                     )}
                   </td>
-                  <td style={{ minWidth: 150 }}>
+                  <td style={{ minWidth: 170 }}>
                     {(() => {
-                      const L = window.cotizacionLogica;
                       const codigo = c.codigo_cotizacion;
-                      const seg = seguimientoEdit[codigo] ?? L.seguimientoDe(c);
-                      const guardando = seguimientoSaving === codigo;
+                      const anterior = CL.textoSeguimientoAnterior(c);
+                      const prox = CL.proximaAccionDe(c);
+                      const cancelada = CL.estaCancelada(c);
                       return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <select
-                              className="input"
-                              style={{ fontSize: 12, padding: '4px 8px' }}
-                              value={seg.valor}
-                              disabled={guardando}
-                              onChange={e => {
-                                const valor = e.target.value;
-                                const borrador = { valor, otros: valor === 'OTROS' ? seg.otros : '' };
-                                setSeguimientoEdit(prev => ({ ...prev, [codigo]: borrador }));
-                                // OTROS espera su detalle; el resto se guarda al elegir.
-                                if (valor !== 'OTROS') guardarSeguimiento(codigo, borrador);
-                              }}
-                            >
-                              <option value="">Sin seguimiento</option>
-                              {L.SEGUIMIENTOS.map(s => <option key={s} value={s}>{s}</option>)}
-                            </select>
-                            {guardando && <span className="spinner"/>}
-                          </div>
-                          {seg.valor === 'OTROS' && (
-                            <input
-                              className="input"
-                              style={{ fontSize: 12, padding: '4px 8px' }}
-                              value={seg.otros}
-                              maxLength={L.SEGUIMIENTO_OTROS_MAX}
-                              placeholder="Detalle (obligatorio)"
-                              disabled={guardando}
-                              onChange={e => setSeguimientoEdit(prev => ({ ...prev, [codigo]: { valor: 'OTROS', otros: e.target.value } }))}
-                              onBlur={() => guardarSeguimiento(codigo, { valor: 'OTROS', otros: seg.otros })}
-                              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                            />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                          {CL.puedeRegistrarInteraccion(c) && (
+                            <button className="btn btn-secondary btn-sm" onClick={() => abrirRegistro(c)}>
+                              <Icon name="plus" size={12}/> Registrar interacción
+                            </button>
+                          )}
+                          {c.vendido && !cancelada && (() => {
+                            const orden = ordenes[codigo];
+                            const est = CL.estadoVendida(orden);
+                            if (est === 'cargando') return <span className="td-muted" style={{ fontSize: 12 }}><span className="spinner"/> Vendida</span>;
+                            if (est === 'sin_orden') return <span className="badge badge-success"><span className="badge-dot"/>Vendida · sin orden</span>;
+                            return (
+                              <>
+                                <span className="badge badge-success"><span className="badge-dot"/>Vendida</span>
+                                <button className="btn btn-ghost btn-sm" onClick={() => verOrden(orden)}>Ver orden de venta <Icon name="chevRight" size={12}/></button>
+                              </>
+                            );
+                          })()}
+                          {prox && (
+                            <div style={{ fontSize: 12 }} title="Próxima acción programada en el seguimiento de esta cotización">
+                              <span className="td-muted">Próxima: </span>{prox.accion || 'Seguimiento'} · <span className="mono">{window.fmt.date(prox.fecha)}</span>
+                              {prox.vencida && <span className="badge badge-danger" style={{ marginLeft: 6 }}>Vencida</span>}
+                            </div>
+                          )}
+                          {anterior && (
+                            <div className="td-muted" style={{ fontSize: 11 }} title="Seguimiento anterior (solo lectura)">
+                              Seguimiento anterior: {anterior}
+                            </div>
                           )}
                         </div>
                       );
@@ -1310,6 +1343,14 @@ function PageCotizaciones({ user }) {
                               title={regla.ok ? 'Reactivar cotización' : regla.motivo}
                               onClick={() => reactivarCotizacion(c)}>
                               {ocupada ? <span className="spinner"/> : <><Icon name="refresh" size={12}/> Reactivar</>}
+                            </button>
+                          );
+                        }
+                        if (CL.puedeReabrir(c, gerencia)) {
+                          return (
+                            <button className="btn btn-ghost btn-sm" disabled={reabriendo === c.codigo_cotizacion}
+                              title="Reabrir cotización vendida (solo gerencia)" onClick={() => reabrirCotizacion(c)}>
+                              {reabriendo === c.codigo_cotizacion ? <span className="spinner"/> : <><Icon name="refresh" size={12}/> Reabrir</>}
                             </button>
                           );
                         }

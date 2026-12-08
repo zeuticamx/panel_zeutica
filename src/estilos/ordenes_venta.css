@@ -1,0 +1,23 @@
+/* Órdenes de venta (prefijo ov-). Solo tokens de tokens.css. */
+.ov-barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; margin-top: 12px; }
+.ov-buscar { min-width: 260px; flex: 1 1 260px; max-width: 420px; }
+.ov-tabla .ov-sub { font-size: 11px; }
+.ov-cancelada td { opacity: 0.6; }
+.ov-fila-detalle > td { background: var(--bg-2); padding: 0; }
+.ov-detalle { padding: 16px 20px; }
+.ov-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
+.ov-datos { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.ov-etiqueta { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-2); margin-right: 6px; }
+.ov-mini { font-size: 12px; }
+.ov-marcas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ov-guia-acc { white-space: nowrap; text-align: right; }
+.ov-pie { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.ov-modal { max-width: 560px; }
+.ov-modal-cab { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.ov-modal-titulo { font-size: 14px; margin: 0; }
+.ov-modal-cuerpo { padding: 16px 20px; }
+.ov-eventos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+@media (max-width: 760px) {
+  .ov-grid { grid-template-columns: 1fr; }
+  .ov-buscar { max-width: none; }
+}

@@ -569,6 +569,13 @@ const api = {
   async reactivarCotizacion(codigo) {
     return tryFetch(`/zeutica/cotizaciones/${encodeURIComponent(codigo)}/reactivar`, { method: 'POST' });
   },
+  // Reabrir una vendida (solo gerencia; 404 no existe, 409 cancelada/no vendida/con orden activa).
+  async reabrirCotizacion(codigo, motivo) {
+    return tryFetch(`/zeutica/cotizaciones/${encodeURIComponent(codigo)}/reabrir`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo: motivo || null }),
+    });
+  },
   async relacionFactura(records, usuario) {
     const u = usuario || api.usuario;
     const payload = Array.isArray(records)
@@ -587,12 +594,6 @@ const api = {
   },
   async registrarComplementoPago(payload) {
     return tryFetch('/zeutica/complemento-pago', { method: 'POST', body: JSON.stringify(payload) });
-  },
-  async actualizarSeguimiento(codigo_cotizacion, seguimiento, usuario, seguimiento_otros = null) {
-    return tryFetch('/zeutica/cotizaciones/seguimiento', {
-      method: 'POST',
-      body: JSON.stringify({ codigo_cotizacion, seguimiento, seguimiento_otros, usuario: usuario || api.usuario }),
-    });
   },
   async registrarVenta(payload) {
     return tryFetch('/zeutica/producto/venta', { method: 'POST', body: JSON.stringify(payload) });
@@ -906,6 +907,10 @@ const api = {
   async colaEnProceso(usuario) {
     return tryFetch(`/zeutica/pendientes/en-proceso${usuario ? `?usuario=${encodeURIComponent(usuario)}` : ''}`);
   },
+  // Compañeros cuyos pendientes se pueden VER (solo lectura): cuentas de nivel ventas, sin gerencia ni developer.
+  async pendientesEquipo() {
+    return tryFetch('/zeutica/pendientes/equipo');
+  },
   async colaEstadisticas(usuario) {
     return tryFetch(`/zeutica/pendientes/estadisticas${usuario ? `?usuario=${encodeURIComponent(usuario)}` : ''}`);
   },
@@ -1207,6 +1212,27 @@ const api = {
       method: 'POST',
       timeout: 60000,
       body: JSON.stringify({ ...payload, usuario: usuario || api.usuario }),
+    });
+  },
+  // Órdenes de venta (spec 002). `consulta` = cadena ya armada por ordenesVenta.armarQuery.
+  async ordenesVenta(consulta = '') {
+    return tryFetch(`/zeutica/ordenes-venta${consulta ? `?${consulta}` : ''}`);
+  },
+  async ordenVenta(folio) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}`);
+  },
+  // Orden principal de una cotización (404 = no tiene orden).
+  async ordenPorCotizacion(codigo) {
+    return tryFetch(`/zeutica/ordenes-venta/por-cotizacion/${encodeURIComponent(codigo)}`);
+  },
+  async ordenFacturaEnviada(folio, valor) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/factura-enviada`, {
+      method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
+    });
+  },
+  async ordenEntregadaMostrador(folio, valor) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/entregada-mostrador`, {
+      method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
     });
   },
   async skydropxRastreo(trackingNumber, carrierName) {

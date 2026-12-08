@@ -313,7 +313,9 @@ function PageVentas({ user }) {
     setSubmitting(false);
     
     if (r.ok) {
-      toast.success(`Venta ${id_venta} registrada`, `${cart.length} artículos · ${window.fmt.mxn(total)}`);
+      // La venta del portal crea una orden de venta (spec 002): se muestra su folio si el backend lo devuelve.
+      const folioOrden = r.data?.orden?.folio || r.data?.orden_folio || r.data?.folio_orden || '';
+      toast.success(`Venta ${id_venta} registrada`, `${cart.length} artículos · ${window.fmt.mxn(total)}${folioOrden ? ` · Orden ${folioOrden}` : ''}`);
       window.fireConfetti();
       setLastTicket(ticketData);
       printTicket(ticketData);
@@ -324,7 +326,8 @@ function PageVentas({ user }) {
     } else {
       // Con respuesta del servidor (409 duplicado, 400 stock, 500…) la transacción se
       // revirtió completa. Con status 0 no contestó y r.error ya dice que el estado es desconocido.
-      toast.error(`Venta ${id_venta} no registrada`, r.error);
+      // 409 (p. ej. cotización ya vendida o cancelada): se muestra el mensaje del backend tal cual.
+      toast.error(`Venta ${id_venta} no registrada`, r.status === 409 ? (r.detalle || r.error) : r.error);
     }
   };
   return (

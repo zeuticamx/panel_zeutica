@@ -61,9 +61,13 @@ function CrmChips({ opciones, valor, onChange, permitirVacio = true }) {
   );
 }
 
-function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose, onSaved }) {
+// `cotizacion` (opcional) = { codigo, empresa }: la interacción da seguimiento a esa cotización
+// (se manda como cotizacion_codigo). Si no viene con cliente precargado se elige uno y, si su nombre
+// difiere del de la cotización, se pide confirmación (el backend la liga y no compara nombres).
+function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizacion, onClose, onSaved }) {
   const L = window.crmLogica;
   const toast = window.useToast();
+  const [askConfirm, ConfirmModal] = window.useConfirm();
   const [cliente, setCliente] = crr_uS(clienteInicial || null);
   const [ficha, setFicha] = crr_uS(null);
   const [fichaError, setFichaError] = crr_uS('');
@@ -72,6 +76,7 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose,
   const [buscando, setBuscando] = crr_uS(false);
   const [altaAbierta, setAltaAbierta] = crr_uS(false);
   const [saving, setSaving] = crr_uS(false);
+  const [confirmado, setConfirmado] = crr_uS(false);
   const [error, setError] = crr_uS('');
   const [form, setForm] = crr_uS({
     tipo: tipoInicial || '', resultado: '', notas: '', proxima_accion: '', proxima_fecha: '',
@@ -125,9 +130,15 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose,
 
   const guardar = async () => {
     if (!puedeGuardar) return;
-    const datos = { ...form, cliente_id: cliente.id };
+    const datos = { ...form, cliente_id: cliente.id, cotizacion_codigo: cotizacion?.codigo };
     const invalido = L.validarInteraccion(datos, hoy);
     if (invalido) { setError(invalido); return; }
+    // Cotización sin cliente conocido: se liga al elegido; si el nombre difiere, se confirma antes.
+    if (cotizacion && !clienteInicial && !confirmado && !L.nombresIguales(cliente.nombre, cotizacion.empresa)) {
+      askConfirm(`La cotización ${cotizacion.codigo} es de «${cotizacion.empresa || 'sin nombre'}» y elegiste a «${cliente.nombre}». Al guardar quedará ligada a ese cliente. ¿Continuar?`,
+        () => { setConfirmado(true); setTimeout(() => guardarRef.current(), 0); });
+      return;
+    }
     setError(''); setSaving(true);
     const r = await window.api.crmRegistrarInteraccion(L.armarPayloadInteraccion(datos));
     setSaving(false);
@@ -136,7 +147,9 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose,
       onSaved?.(r.data);
       onClose();
     } else {
-      setError(r.error);
+      // 409 (cotización vendida/cancelada/ligada a otro cliente) y 422 (folio o cliente distinto): mensaje del backend.
+      setConfirmado(false);
+      setError(r.detalle || r.error);
     }
   };
 
@@ -159,7 +172,10 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose,
     <div className="modal-backdrop" onClick={() => { if (!saving && !altaAbierta) onClose(); }}>
       <div className="modal crm-modal" onClick={e => e.stopPropagation()}>
         <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-          <h3 className="card-title">Registrar interacción</h3>
+          <div>
+            <h3 className="card-title">Registrar interacción</h3>
+            {cotizacion && <p className="card-subtitle mono" style={{ fontSize: 11 }}>Seguimiento de la cotización {cotizacion.codigo}{cotizacion.empresa ? ` · ${cotizacion.empresa}` : ''}</p>}
+          </div>
           <button className="btn btn-ghost btn-icon btn-sm" disabled={saving} onClick={onClose}><Icon name="x" size={14}/></button>
         </div>
 
@@ -280,6 +296,7 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, onClose,
           </button>
         </div>
       </div>
+      {ConfirmModal}
 
       {altaAbierta && (
         <window.ClienteNuevoModal

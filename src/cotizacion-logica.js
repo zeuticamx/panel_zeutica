@@ -164,7 +164,30 @@
     seguimiento_otros: valor === 'OTROS' ? limpiarDetalle(otros) : null,
   });
 
+  // ---- Spec 002: seguimiento por interacciones, próxima acción y vendida con orden ----
+  // «Registrar interacción» solo en abiertas (ni vendidas ni canceladas). Manda el backend (409).
+  const puedeRegistrarInteraccion = c => !!c && !estaCancelada(c) && !c.vendido;
+  // «Reabrir» es solo de gerencia y de una vendida no cancelada (el backend da 404/409).
+  const puedeReabrir = (c, gerencia) => !!gerencia && !!c && !estaCancelada(c) && !!c.vendido;
+
+  // Seguimiento anterior (solo lectura): el catálogo o el texto libre antiguo.
+  function textoSeguimientoAnterior(c) {
+    const s = seguimientoDe(c);
+    if (!s.valor) return '';
+    return s.valor === 'OTROS' ? `OTROS: ${s.otros}` : s.valor;
+  }
+
+  // Próxima acción que calcula el backend (proxima_accion, proxima_fecha, proxima_vencida).
+  function proximaAccionDe(c) {
+    if (!c?.proxima_fecha) return null;
+    return { accion: String(c.proxima_accion || '').trim(), fecha: String(c.proxima_fecha).slice(0, 10), vencida: !!c.proxima_vencida };
+  }
+
+  // orden: undefined = aún no consultada; null = no existe (404); objeto = orden principal.
+  const estadoVendida = orden => (orden === undefined ? 'cargando' : orden === null ? 'sin_orden' : 'con_orden');
+
   const mod = {
+    puedeRegistrarInteraccion, puedeReabrir, textoSeguimientoAnterior, proximaAccionDe, estadoVendida,
     SEGUIMIENTOS, SEGUIMIENTO_OTROS_MAX, seguimientoDe, validarSeguimiento, mismoSeguimiento, armarPayloadSeguimiento,
     armarPayloadCotizacion, nombreArchivoCotizacion, armarRegistroRelacion,
     estaCancelada, puedeCancelar, puedeReactivar, puedeEnviar, esVigente, coincideConPestana, esAbiertaVigente,

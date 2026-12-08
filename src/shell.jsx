@@ -26,6 +26,7 @@ const NAV = [
   { key: 'ubicaciones',  label: 'Ubicaciones',      icon: 'building' },
   { key: 'conteo',       label: 'Conteo de Inv.',   icon: 'ok' },
   { key: 'ventas',       label: 'Ventas',           icon: 'cash' },
+  { key: 'ordenes_venta', label: 'Órdenes de venta', icon: 'doc' },
   { key: 'cotizaciones', label: 'Cotizaciones',     icon: 'doc' },
   { key: 'clientes',     label: 'Clientes',         icon: 'users' },
   { key: 'reportes',     label: 'Reportes',         icon: 'chart' },
@@ -96,11 +97,11 @@ function Sidebar({ current, setCurrent, user, onLogout, live, mobileOpen }) {
         ))}
         <div className="sidebar-section">Operación</div>
         {/* Índices por posición en NAV: al agregar un item en Operación, mueve también Finanzas. */}
-        {NAV.slice(6, 18).map((n) => (
+        {NAV.slice(6, 19).map((n) => (
           <NavItem key={n.key} item={n} active={current === n.key} onClick={() => setCurrent(n.key)} canSee={canSee(n, user)} onBlock={() => toast.warn('Acceso restringido', 'Tu nivel de usuario no puede ver esta sección')}/>
         ))}
         <div className="sidebar-section">Finanzas</div>
-        {NAV.slice(18, 22).map((n) => (
+        {NAV.slice(19, 23).map((n) => (
           <NavItem key={n.key} item={n} active={current === n.key} onClick={() => setCurrent(n.key)} canSee={canSee(n, user)} onBlock={() => toast.warn('Acceso restringido', 'Tu nivel de usuario no puede ver esta sección')}/>
         ))}
       </nav>

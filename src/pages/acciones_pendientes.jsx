@@ -1,7 +1,9 @@
 // ===== Zeutica — Acciones Pendientes: cola de atención por usuario =====
 const { useState: ap_uS, useEffect: ap_uE, useCallback: ap_uC, useMemo: ap_uM } = React;
 
-// La cola vive en FastAPI (window.api.cola*): el usuario sale del token, así que cada quien solo ve y opera lo suyo.
+// La cola vive en FastAPI (window.api.cola*): el usuario sale del token, así que cada quien solo opera lo suyo.
+// Además puede VER (solo lectura) los pendientes de los compañeros de nivel ventas (selector «Ver pendientes de»;
+// gerencia y developer no aparecen). Lógica del selector en src/pendientes-equipo.js.
 // Antes iba a api_java (cola en memoria + POST /api/recargar antes de leer).
 
 // La BD mezcla mayúsc/minúsc en prioridad; normalizar para tono de badge.
@@ -128,8 +130,9 @@ function DetalleFila({ etiqueta, valor }) {
   );
 }
 
-// Tarjeta seleccionable de un pendiente dentro de su grupo de prioridad.
-function TarjetaPendiente({ p, habilitada, motivoBloqueo, acting, onAtender }) {
+// Tarjeta de un pendiente dentro de su grupo de prioridad. En `soloLectura` (se miran los de un compañero)
+// no hay botón «Atender»: solo el dueño toma sus tareas.
+function TarjetaPendiente({ p, habilitada, motivoBloqueo, acting, onAtender, soloLectura }) {
   return (
     <article
       className="card"
@@ -155,14 +158,16 @@ function TarjetaPendiente({ p, habilitada, motivoBloqueo, acting, onAtender }) {
           )}
         </div>
       </div>
-      <button
-        className="btn btn-primary btn-sm"
-        disabled={!habilitada || acting}
-        onClick={() => onAtender(p)}
-        style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}
-      >
-        <Icon name="chevRight" size={13}/> Atender
-      </button>
+      {!soloLectura && (
+        <button
+          className="btn btn-primary btn-sm"
+          disabled={!habilitada || acting}
+          onClick={() => onAtender(p)}
+          style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <Icon name="chevRight" size={13}/> Atender
+        </button>
+      )}
     </article>
   );
 }
@@ -175,50 +180,79 @@ function PageAccionesPendientes({ user }) {
   const [error, setError]         = ap_uS(null);
   const [misPendientes, setMisPendientes] = ap_uS([]);   // /api/pendientes del usuario
   const [loadingLista, setLoadingLista]   = ap_uS(false);
+  // Ver los pendientes de un compañero (solo lectura). null = los míos. El backend decide a quién se puede ver
+  // (solo cuentas de nivel ventas; gerencia y developer no): aquí solo se ofrece lo que devuelve /pendientes/equipo.
+  const [verUsuario, setVerUsuario] = ap_uS(null);
+  const [equipo, setEquipo] = ap_uS({ estado: 'cargando', opciones: [], error: '' }); // estado: cargando | ok | error
+  const reqEquipo = React.useRef(0);
+  const reqCola = React.useRef(0);
+  const E = window.pendientesEquipo;
+  const objetivo = E.objetivoDe(verUsuario, user);   // de quién son las tareas que se muestran
+  const soloLectura = E.esSoloLectura(verUsuario, user);
 
-  // Tareas 'en proceso' del usuario. Pueden ser varias, todas del mismo nivel.
+  const cargarEquipo = ap_uC(async () => {
+    const mia = ++reqEquipo.current;
+    setEquipo((e) => ({ ...e, estado: e.estado === 'ok' ? 'ok' : 'cargando' }));
+    const r = await window.api.pendientesEquipo();
+    if (mia !== reqEquipo.current) return;           // respuesta vieja: se descarta
+    if (!r.ok) { setEquipo({ estado: 'error', opciones: [], error: r.error || 'Sin respuesta del servidor' }); return; }
+    const opciones = E.opcionesEquipo(r.data, user);
+    setEquipo({ estado: 'ok', opciones, error: '' });
+    // Si el compañero que se miraba ya no está (cambió de nivel o se eliminó), se vuelve a lo propio.
+    setVerUsuario((actual) => (actual && !E.objetivoVigente(actual, opciones) ? null : actual));
+  }, [user]);
+  ap_uE(() => { cargarEquipo(); }, [cargarEquipo]);
+
+  // Tareas 'en proceso' del objetivo. Pueden ser varias, todas del mismo nivel.
   // El backend responde array; se tolera la respuesta antigua (objeto único).
+  // Se pide SIEMPRE con un usuario (el logueado o el compañero elegido): sin él, el backend le da TODAS las
+  // tareas a gerencia (eso es del Monitor Gerencia). Las respuestas viejas (se cambió de persona) se descartan.
   const cargarEnProceso = ap_uC(async () => {
-    // Siempre con el usuario logueado: sin él, el backend le da TODAS las tareas a gerencia
-    // (eso es del Monitor Gerencia). Aquí cada quien ve solo las suyas, también gerencia.
-    const r = await window.api.colaEnProceso(user);
+    const mia = ++reqCola.current;
+    const r = await window.api.colaEnProceso(objetivo);
+    if (mia !== reqCola.current) return;
     if (r.ok) {
       const d = r.data;
       const lista = Array.isArray(d) ? d : (d ? [d.atendido ?? d] : []);
-      setEnProceso(lista.filter(t => t && apMismoUsuario(t, user)));
+      setEnProceso(E.deUsuario(lista.filter(Boolean), objetivo));
       return;
     }
     if (r.status === 404) { setEnProceso([]); return; }
+    if (r.status === 403 && soloLectura) { setVerUsuario(null); toast.error('No disponible', 'Los pendientes de ese usuario ya no se pueden ver'); cargarEquipo(); return; }
     setError(r.error);
-  }, [user]);
+  }, [objetivo, soloLectura, cargarEquipo]);
 
-  // Lista completa de pendientes del usuario logeado (el backend filtra por ?usuario=).
+  // Lista completa de pendientes del objetivo (el backend filtra por ?usuario=).
+  const reqLista = React.useRef(0);
   const cargarLista = ap_uC(async () => {
+    const mia = ++reqLista.current;
     setLoadingLista(true);
-    const r = await window.api.colaListar(user);
+    const r = await window.api.colaListar(objetivo);
+    if (mia !== reqLista.current) return;
     setLoadingLista(false);
     if (!r.ok) {
+      if (r.status === 403 && soloLectura) { setVerUsuario(null); cargarEquipo(); return; }  // el aviso ya lo dio cargarEnProceso
       setError(r.error);
       setMisPendientes([]);
       return;
     }
     const lista = Array.isArray(r.data) ? r.data : (r.data?.pendientes ?? r.data?.items ?? []);
-    const u = String(user || '').trim().toLowerCase();
-    setMisPendientes(u ? lista.filter((p) => String(p.usuario || '').trim().toLowerCase() === u) : lista);
-  }, [user]);
+    setMisPendientes(objetivo ? E.deUsuario(lista, objetivo) : lista);
+  }, [objetivo, soloLectura, cargarEquipo]);
 
-  // Al montar: leer la cola (siempre sale de MySQL; no hay nada que sincronizar antes).
+  // Al montar y al cambiar de persona: leer la cola (siempre sale de MySQL; no hay nada que sincronizar antes).
   ap_uE(() => {
     (async () => {
       setError(null);
+      setEnProceso([]); setMisPendientes([]);        // no mostrar lo de la otra persona mientras carga
       await Promise.all([cargarEnProceso(), cargarLista()]);
     })();
   }, [cargarEnProceso, cargarLista]);
 
   const refrescarTodo = ap_uC(async () => {
     setError(null);
-    await Promise.all([cargarEnProceso(), cargarLista()]);
-  }, [cargarEnProceso, cargarLista]);
+    await Promise.all([cargarEnProceso(), cargarLista(), cargarEquipo()]);
+  }, [cargarEnProceso, cargarLista, cargarEquipo]);
 
   // Agrupar por nivel de prioridad — solo organiza visualmente. El usuario puede
   // atender cualquier tarea propia sin importar el nivel de otras en cola o abiertas.
@@ -293,9 +327,33 @@ function PageAccionesPendientes({ user }) {
       <div className="section-header">
         <div>
           <h2 className="section-title">Pendientes</h2>
-          <p className="section-subtitle">Elige cualquier tarea propia sin importar su prioridad; puedes tener varias abiertas a la vez.</p>
+          <p className="section-subtitle">
+            {soloLectura
+              ? `Estás viendo los pendientes de ${objetivo} (solo lectura).`
+              : 'Elige cualquier tarea propia sin importar su prioridad; puedes tener varias abiertas a la vez.'}
+          </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* Ver los pendientes de un compañero: solo cuentas de nivel ventas (manda el backend). */}
+          {equipo.estado === 'cargando' && <span className="spinner" style={{ width: 14, height: 14 }} title="Cargando compañeros…"/>}
+          {equipo.estado === 'error' && (
+            <button className="btn btn-ghost btn-sm" onClick={cargarEquipo} title={`No se pudo cargar la lista de compañeros. ${equipo.error}`}>
+              <Icon name="refresh" size={13}/> Reintentar compañeros
+            </button>
+          )}
+          {equipo.estado === 'ok' && (
+            equipo.opciones.length === 0
+              ? <span className="td-muted" style={{ fontSize: 12 }}>Sin compañeros para consultar</span>
+              : (
+                <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  Ver pendientes de
+                  <select className="select" value={verUsuario || ''} onChange={(e) => setVerUsuario(e.target.value || null)}>
+                    <option value="">Yo</option>
+                    {equipo.opciones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+                  </select>
+                </label>
+              )
+          )}
           {enProceso.length > 0 && (
             <span className="td-muted" style={{ fontSize: 12 }}>En proceso: <b>{enProceso.length}</b></span>
           )}
@@ -316,7 +374,7 @@ function PageAccionesPendientes({ user }) {
       </div>
 
       <div style={{ maxWidth: 640, margin: '24px auto 0' }}>
-        {window.pendientesTiempo.esVisor(user) && <CronometroVisor/>}
+        {!soloLectura && window.pendientesTiempo.esVisor(user) && <CronometroVisor/>}
 
         {/* Estado: error */}
         {error && (
@@ -356,14 +414,16 @@ function PageAccionesPendientes({ user }) {
               <DetalleFila etiqueta="Registrado" valor={t.fecha ? window.fmt.date(t.fecha) : null}/>
             </div>
 
-            <button
-              className="btn btn-primary"
-              onClick={() => terminar(t)}
-              disabled={acting}
-              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-            >
-              <Icon name="ok" size={15}/> {actingId === t.id ? 'Marcando…' : 'Atendido'}
-            </button>
+            {!soloLectura && (
+              <button
+                className="btn btn-primary"
+                onClick={() => terminar(t)}
+                disabled={acting}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              >
+                <Icon name="ok" size={15}/> {actingId === t.id ? 'Marcando…' : 'Atendido'}
+              </button>
+            )}
           </div>
         ))}
 
@@ -379,8 +439,10 @@ function PageAccionesPendientes({ user }) {
         {sinTareas && (
           <div className="empty" style={{ padding: 56 }}>
             <div className="empty-icon"><Icon name="ok"/></div>
-            <div style={{ fontWeight: 600, fontSize: 15 }}>¡Todo al día!</div>
-            <div style={{ fontSize: 13, color: 'var(--fg-2)', marginTop: 4 }}>No hay tareas pendientes en la cola.</div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{soloLectura ? `${objetivo} está al día` : '¡Todo al día!'}</div>
+            <div style={{ fontSize: 13, color: 'var(--fg-2)', marginTop: 4 }}>
+              {soloLectura ? `${objetivo} no tiene tareas pendientes ni en proceso.` : 'No hay tareas pendientes en la cola.'}
+            </div>
           </div>
         )}
 
@@ -405,6 +467,7 @@ function PageAccionesPendientes({ user }) {
                     motivoBloqueo={null}
                     acting={acting}
                     onAtender={atender}
+                    soloLectura={soloLectura}
                   />
                 ))}
               </div>

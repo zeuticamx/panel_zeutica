@@ -200,3 +200,41 @@ test('esAbiertaVigente excluye vendidas, vencidas y canceladas', () => {
     assert.strictEqual(L.mismoSeguimiento({ valor: 'PAGADO' }, { valor: 'ENVIADO' }), false);
   });
 }
+
+// ---- Spec 002 (T9): registrar interacción, seguimiento anterior, próxima acción, vendida/reabrir ----
+test('puedeRegistrarInteraccion: solo abiertas (ni vendidas ni canceladas)', () => {
+  assert.equal(logica.puedeRegistrarInteraccion({ vendido: 0, cancelada: 0 }), true);
+  assert.equal(logica.puedeRegistrarInteraccion({ vendido: 1, cancelada: 0 }), false);
+  assert.equal(logica.puedeRegistrarInteraccion({ vendido: 0, cancelada: 1 }), false);
+  assert.equal(logica.puedeRegistrarInteraccion(null), false);
+});
+
+test('puedeReabrir: solo gerencia y solo vendidas no canceladas', () => {
+  assert.equal(logica.puedeReabrir({ vendido: 1, cancelada: 0 }, true), true);
+  assert.equal(logica.puedeReabrir({ vendido: 1, cancelada: 0 }, false), false);
+  assert.equal(logica.puedeReabrir({ vendido: 0, cancelada: 0 }, true), false);
+  assert.equal(logica.puedeReabrir({ vendido: 1, cancelada: 1 }, true), false);
+});
+
+test('textoSeguimientoAnterior: catálogo, OTROS con detalle, texto libre y vacío', () => {
+  assert.equal(logica.textoSeguimientoAnterior({ seguimiento: 'PAGADO' }), 'PAGADO');
+  assert.equal(logica.textoSeguimientoAnterior({ seguimiento: 'OTROS', seguimiento_otros: ' esperando  firma ' }), 'OTROS: esperando firma');
+  assert.equal(logica.textoSeguimientoAnterior({ seguimiento: 'llamar el lunes' }), 'OTROS: llamar el lunes');
+  assert.equal(logica.textoSeguimientoAnterior({ seguimiento: null }), '');
+});
+
+test('proximaAccionDe: sin fecha no hay; con fecha respeta proxima_vencida del backend', () => {
+  assert.equal(logica.proximaAccionDe({ proxima_fecha: null }), null);
+  assert.deepEqual(
+    logica.proximaAccionDe({ proxima_accion: 'Llamar', proxima_fecha: '2026-12-01', proxima_vencida: true }),
+    { accion: 'Llamar', fecha: '2026-12-01', vencida: true });
+  assert.deepEqual(
+    logica.proximaAccionDe({ proxima_accion: null, proxima_fecha: '2026-12-20', proxima_vencida: false }),
+    { accion: '', fecha: '2026-12-20', vencida: false });
+});
+
+test('estadoVendida: cargando, con orden o sin orden', () => {
+  assert.equal(logica.estadoVendida(undefined), 'cargando');
+  assert.equal(logica.estadoVendida(null), 'sin_orden');
+  assert.equal(logica.estadoVendida({ folio: 'OV-1' }), 'con_orden');
+});

@@ -309,6 +309,13 @@ function App() {
   a_uE(() => { window.api.token = auth?.token ?? null; window.api.id_usuario = auth?.id_usuario ?? null; window.api.usuario = auth?.user ?? null; }, [auth]);
   a_uE(() => { setMobileMenuOpen(false); }, [current]);
 
+  // Navegación pedida por una página (p. ej. «Ver cotización» de Órdenes de venta): detail = { pagina }.
+  a_uE(() => {
+    const ir = (e) => { const p = e.detail?.pagina; if (p) setCurrent(p); };
+    window.addEventListener('zeutica-navegar', ir);
+    return () => window.removeEventListener('zeutica-navegar', ir);
+  }, []);
+
   // Cmd+K handler
   a_uE(() => {
     const onKey = (e) => {
@@ -407,6 +414,7 @@ function App() {
     ubicaciones:  window.PageUbicaciones,
     conteo:       window.PageConteo,
     ventas:       window.PageVentas,
+    ordenes_venta: window.PageOrdenesVenta,
     cotizaciones: window.PageCotizaciones,
     clientes:     window.PageClientes,
     reportes:     window.PageReportes,

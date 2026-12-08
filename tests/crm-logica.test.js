@@ -208,3 +208,23 @@ test('validarSeguimientoEdicion: fecha vencida solo se acepta si no se tocó', (
   assert.match(crm.validarSeguimientoEdicion({ ...f, proxima_fecha: '' }, SEG, HOY), /fecha/i);
   assert.match(crm.validarSeguimientoEdicion({ ...f, notas: 'a'.repeat(crm.MAX_NOTAS + 1) }, SEG, HOY), /máximo/);
 });
+
+// ---- Spec 002 (T9) ----
+test('etiquetaTipo: «nota» (volcado del seguimiento anterior) se muestra como Nota', () => {
+  assert.equal(crm.etiquetaTipo('nota'), 'Nota');
+  assert.equal(crm.etiquetaTipo('llamada'), 'Llamada');
+  assert.equal(crm.tipo('nota'), null); // no se ofrece en el formulario de alta
+});
+
+test('nombresIguales: sin acentos, mayúsculas ni espacios de más', () => {
+  assert.equal(crm.nombresIguales('Ferretería  Peña', ' FERRETERIA pena'), true);
+  assert.equal(crm.nombresIguales('Ferretería Uno', 'Ferretería Dos'), false);
+  assert.equal(crm.nombresIguales('', 'X'), false);
+  assert.equal(crm.nombresIguales(null, null), false);
+});
+
+test('armarPayloadInteraccion manda cotizacion_codigo solo si hay folio', () => {
+  const f = { cliente_id: 3, tipo: 'llamada' };
+  assert.equal('cotizacion_codigo' in crm.armarPayloadInteraccion(f), false);
+  assert.equal(crm.armarPayloadInteraccion({ ...f, cotizacion_codigo: ' COT-5 ' }).cotizacion_codigo, 'COT-5');
+});

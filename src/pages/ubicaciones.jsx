@@ -458,12 +458,16 @@ function PageUbicaciones({ user }) {
     }
   };
 
-  // IDs de celda para autocompletar la ubicación en los formularios.
+  // IDs de ubicación para autocompletar en los formularios: celdas del plano + warehouse_id de las
+  // tarjetas existentes (p. ej. «Oficina», que no es celda del plano). Sin duplicados (sin mayúsculas ni espacios).
   const codigosCeldas = rp_uM(() => {
     const lista = [];
-    (disposicion?.anaqueles || []).forEach(a => (a.celdas || []).forEach(c => c.codigo && lista.push(c.codigo)));
-    return lista.sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
-  }, [disposicion]);
+    (disposicion?.anaqueles || []).forEach(a => (a.celdas || []).forEach(c => c.codigo && lista.push(String(c.codigo).trim())));
+    (tarjetas || []).forEach(t => { const w = String(t.warehouse_id || '').trim(); if (w) lista.push(w); });
+    const vistos = new Set();
+    const unicos = lista.filter(c => { const k = c.toLowerCase(); if (!c || vistos.has(k)) return false; vistos.add(k); return true; });
+    return unicos.sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  }, [disposicion, tarjetas]);
 
   const filteredProds = rp_uM(() => {
     if (!q) return productos;
