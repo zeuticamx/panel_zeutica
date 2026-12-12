@@ -9,6 +9,12 @@
 .ov-datos { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .ov-etiqueta { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-2); margin-right: 6px; }
 .ov-mini { font-size: 12px; }
+.ov-seguimiento { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ov-seguimiento .input { width: auto; min-width: 160px; }
+.ov-seguimiento > .td-muted { flex-basis: 100%; }
+.ov-factura { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ov-factura .input, .ov-factura .select { width: auto; min-width: 150px; }
+.ov-factura > .td-muted { flex-basis: 100%; }
 .ov-marcas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .ov-guia-acc { white-space: nowrap; text-align: right; }
 .ov-pie { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }

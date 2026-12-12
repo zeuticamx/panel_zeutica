@@ -67,8 +67,242 @@ function OvRastreoModal({ guia, onClose }) {
   );
 }
 
+// Firma de quien recoge la mercancía (antes en Cotizaciones). Se guarda en la cotización de origen.
+function OvFirmaCanvas({ onSave, onCancel, saving }) {
+  const canvasRef = ov_uR(null);
+  const drawing = ov_uR(false);
+  const [confirmSave, setConfirmSave] = ov_uS(false);
+
+  const getPos = (e, canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    const src = e.touches ? e.touches[0] : e;
+    return { x: src.clientX - rect.left, y: src.clientY - rect.top };
+  };
+  const startDraw = (e) => {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    drawing.current = true;
+    const ctx = canvas.getContext('2d');
+    const { x, y } = getPos(e, canvas);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+  const draw = (e) => {
+    e.preventDefault();
+    if (!drawing.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    const { x, y } = getPos(e, canvas);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+  const stopDraw = () => { drawing.current = false; };
+  const clearCanvas = () => {
+    const canvas = canvasRef.current;
+    if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  };
+  const save = () => {
+    const canvas = canvasRef.current;
+    if (canvas) onSave(canvas.toDataURL('image/png').split(',')[1]);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <canvas ref={canvasRef} width={460} height={160} aria-label="Área de firma"
+        style={{ border: '1px solid var(--line-strong)', borderRadius: 'var(--r-md)', background: '#fff', cursor: 'crosshair', touchAction: 'none', width: '100%' }}
+        onMouseDown={startDraw} onMouseMove={draw} onMouseUp={stopDraw} onMouseLeave={stopDraw}
+        onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={stopDraw}/>
+      {confirmSave && (
+        <div className="crm-error">¿Confirmar guardar esta firma digital? Esta acción no se puede deshacer.</div>
+      )}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => { clearCanvas(); setConfirmSave(false); }}>Limpiar</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => { setConfirmSave(false); onCancel(); }}>Cancelar</button>
+        {confirmSave ? (
+          <>
+            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmSave(false)}>No</button>
+            <button className="btn btn-primary btn-sm" disabled={saving} onClick={save}>
+              {saving ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Sí, guardar</>}
+            </button>
+          </>
+        ) : (
+          <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => setConfirmSave(true)}>
+            <Icon name="check" size={13}/> Guardar firma
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ESC cierra el modal (lo registra cada modal mientras está abierto).
+function ovEscape(onClose) {
+  ov_uE(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+}
+
+function OvFirmaModal({ codigo, usuario, onClose, onGuardada }) {
+  const toast = window.useToast();
+  const [guardando, setGuardando] = ov_uS(false);
+  ovEscape(() => { if (!guardando) onClose(); });
+  const guardar = async (firma_base64) => {
+    setGuardando(true);
+    const r = await window.api.firmarCotizacion({ codigo_cotizacion: codigo, firma_base64, usuario: usuario || '', fecha_firma: new Date().toISOString() });
+    setGuardando(false);
+    if (r.ok) { toast.success('Firma guardada', codigo); onGuardada(); onClose(); }
+    else toast.error(`No se pudo guardar la firma de ${codigo}`, r.detalle || r.error);
+  };
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!guardando) onClose(); }}>
+      <div className="modal ov-modal" role="dialog" aria-modal="true" aria-label="Captura de firma digital" onClick={e => e.stopPropagation()}>
+        <div className="ov-modal-cab">
+          <h3 className="ov-modal-titulo">Captura de firma digital · {codigo}</h3>
+          <button className="btn btn-ghost btn-icon" disabled={guardando} onClick={onClose} aria-label="Cerrar"><Icon name="x" size={14}/></button>
+        </div>
+        <div className="ov-modal-cuerpo">
+          <p className="td-muted" style={{ fontSize: 12, marginBottom: 10 }}>Dibuja la firma con el ratón o trackpad:</p>
+          <OvFirmaCanvas onSave={guardar} onCancel={onClose} saving={guardando}/>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OvVerFirmaModal({ folio, codigo, onClose }) {
+  const [estado, setEstado] = ov_uS({ cargando: true, error: '', firma: null });
+  const reqRef = ov_uR(0);
+  ovEscape(onClose);
+  const cargar = ov_uC(async () => {
+    const id = ++reqRef.current;
+    setEstado({ cargando: true, error: '', firma: null });
+    const r = await window.api.ordenFirma(folio);
+    if (id !== reqRef.current) return;
+    if (r.ok) setEstado({ cargando: false, error: '', firma: r.data?.firma_base64 || null });
+    else setEstado({ cargando: false, error: r.detalle || r.error || 'No se pudo cargar la firma', firma: null });
+  }, [folio]);
+  ov_uE(() => { cargar(); return () => { reqRef.current++; }; }, [cargar]);
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal ov-modal" role="dialog" aria-modal="true" aria-label="Firma digital" onClick={e => e.stopPropagation()}>
+        <div className="ov-modal-cab">
+          <h3 className="ov-modal-titulo">Firma digital · {codigo}</h3>
+          <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Cerrar"><Icon name="x" size={14}/></button>
+        </div>
+        <div className="ov-modal-cuerpo">
+          {estado.cargando && <div className="td-muted"><span className="spinner"/> Cargando firma...</div>}
+          {estado.error && (
+            <div>
+              <div className="crm-error">{estado.error}</div>
+              <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={cargar}>Reintentar</button>
+            </div>
+          )}
+          {!estado.cargando && !estado.error && !estado.firma && <div className="empty-detail">Esta cotización aún no tiene firma registrada.</div>}
+          {estado.firma && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+              <img src={`data:image/png;base64,${estado.firma}`} alt={`Firma ${codigo}`}
+                style={{ maxWidth: '100%', background: '#fff', border: '1px solid var(--line-strong)', borderRadius: 'var(--r-md)' }}/>
+              <a className="btn btn-secondary btn-sm" href={`data:image/png;base64,${estado.firma}`} download={`firma_${codigo}.png`}>Descargar PNG</a>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Complemento de pago (antes en Cotizaciones): se mide contra el total de la cotización de origen.
+function OvComplementoModal({ codigo, total, usuario, onClose }) {
+  const toast = window.useToast();
+  const [lista, setLista] = ov_uS([]);
+  const [cargando, setCargando] = ov_uS(true);
+  const [nuevo, setNuevo] = ov_uS('');
+  const [pago, setPago] = ov_uS('');
+  const [guardando, setGuardando] = ov_uS(false);
+  const reqRef = ov_uR(0);
+  ovEscape(() => { if (!guardando) onClose(); });
+
+  const cargar = ov_uC(async () => {
+    const id = ++reqRef.current;
+    setCargando(true);
+    const data = await window.api.complementosPago(codigo);
+    if (id !== reqRef.current) return;
+    setLista(Array.isArray(data) ? data : []);
+    setCargando(false);
+  }, [codigo]);
+  ov_uE(() => { cargar(); return () => { reqRef.current++; }; }, [cargar]);
+
+  const totalNum = Number(total) || 0;
+  const pagado = lista.reduce((s, c) => s + (Number(c.pago) || 0), 0);
+  const saldo = totalNum - pagado;
+  const pagoNum = Math.round((Number(pago) || 0) * 100) / 100;
+  const excede = pagoNum > saldo;
+
+  const guardar = async () => {
+    if (!nuevo || !pago) return;
+    if (pagoNum <= 0) { toast.error('Pago inválido', 'Ingresa un monto mayor a cero'); return; }
+    if (excede) { toast.error('Pago inválido', `El pago no puede superar el saldo de ${window.fmt.mxn(saldo)}`); return; }
+    setGuardando(true);
+    const r = await window.api.registrarComplementoPago({ codigo_cotizacion: codigo, complemento: nuevo, pago: pagoNum, usuario: usuario || '' });
+    setGuardando(false);
+    if (r.ok) { toast.success('Complemento agregado', codigo); setNuevo(''); setPago(''); cargar(); }
+    else toast.error(`No se pudo guardar el complemento de ${codigo}`, r.detalle || r.error);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!guardando) onClose(); }}>
+      <div className="modal ov-modal" role="dialog" aria-modal="true" aria-label="Complemento de pago" onClick={e => e.stopPropagation()}>
+        <div className="ov-modal-cab">
+          <h3 className="ov-modal-titulo">Complemento de pago · {codigo}</h3>
+          <button className="btn btn-ghost btn-icon" disabled={guardando} onClick={onClose} aria-label="Cerrar"><Icon name="x" size={14}/></button>
+        </div>
+        <div className="ov-modal-cuerpo" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="td-muted mono" style={{ fontSize: 11 }}>
+            Total {window.fmt.mxn(totalNum)} · Pagado {window.fmt.mxn(pagado)} · Saldo {window.fmt.mxn(saldo)}
+          </div>
+          <div>
+            <div className="ov-etiqueta">Complementos registrados</div>
+            {cargando ? <div className="td-muted"><span className="spinner"/> Cargando...</div>
+              : lista.length === 0 ? <div className="td-muted" style={{ fontSize: 12 }}>Sin complementos registrados.</div>
+              : lista.map((c, i) => (
+                <div key={c.id || i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 10px', marginTop: 6, background: 'var(--bg-2)', borderRadius: 'var(--r-md)', border: '1px solid var(--line)', fontSize: 12 }}>
+                  <span className="mono">{c.complemento ?? JSON.stringify(c)}</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>{c.pago != null ? window.fmt.mxn(c.pago) : ''}</span>
+                </div>
+              ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
+            <div className="field">
+              <label className="field-label">Nuevo complemento</label>
+              <input className="input" value={nuevo} onChange={e => setNuevo(e.target.value)} placeholder="Ingresa el complemento de pago"/>
+            </div>
+            <div className="field">
+              <label className="field-label">Pago</label>
+              <input className="input mono" type="number" min="0" step="0.01" max={saldo} value={pago} onChange={e => setPago(e.target.value)} placeholder="0.00"/>
+            </div>
+          </div>
+          {excede && <div className="crm-error">El pago no puede superar el saldo pendiente ({window.fmt.mxn(saldo)}).</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button className="btn btn-secondary btn-sm" disabled={guardando} onClick={onClose}>Cerrar</button>
+            <button className="btn btn-primary btn-sm" disabled={!nuevo || !pago || excede || guardando} onClick={guardar}>
+              {guardando ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Agregar</>}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Detalle de una orden (fila expandida): partidas, flete, cotización, factura, guías y marcas.
-function OvDetalle({ folio, resumen, nivel, onCambio, onVerCotizacion }) {
+function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   const L = window.ordenesVenta;
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
@@ -76,6 +310,9 @@ function OvDetalle({ folio, resumen, nivel, onCambio, onVerCotizacion }) {
   const [error, setError] = ov_uS('');
   const [ocupado, setOcupado] = ov_uS(false);
   const [rastreando, setRastreando] = ov_uS(null);
+  const [firmando, setFirmando] = ov_uS(false);
+  const [viendoFirma, setViendoFirma] = ov_uS(false);
+  const [complemento, setComplemento] = ov_uS(false);
   const reqRef = ov_uR(0);
 
   const cargar = ov_uC(async () => {
@@ -89,6 +326,58 @@ function OvDetalle({ folio, resumen, nivel, onCambio, onVerCotizacion }) {
   ov_uE(() => { cargar(); return () => { reqRef.current++; }; }, [cargar]);
 
   const orden = det || resumen;
+
+  // Seguimiento manual del envío: el formulario se rellena con lo guardado y se resincroniza si cambia la versión.
+  const segGuardado = det ? det.seguimiento_envio : null;
+  const [segValor, setSegValor] = ov_uS('SIN_ENVIO');
+  const [segDetalle, setSegDetalle] = ov_uS('');
+  ov_uE(() => {
+    setSegValor((segGuardado && segGuardado.valor) || 'SIN_ENVIO');
+    setSegDetalle((segGuardado && segGuardado.valor === 'OTROS' && segGuardado.detalle) || '');
+  }, [segGuardado && segGuardado.version, segGuardado && segGuardado.valor]);
+
+  // Relación de factura: el formulario se rellena con lo guardado y se resincroniza si cambia.
+  const facOriginal = det ? {
+    factura: det.factura?.folio || '',
+    forma_pago: det.factura_cotizacion ? cotNormalizaFormaPago(det.factura_cotizacion.metodo_pago) : '',
+    fecha_pago: det.factura_cotizacion?.fecha_pago ? String(det.factura_cotizacion.fecha_pago).slice(0, 10) : '',
+  } : { factura: '', forma_pago: '', fecha_pago: '' };
+  const [facForm, setFacForm] = ov_uS(facOriginal);
+  const llaveFac = `${facOriginal.factura}|${facOriginal.forma_pago}|${facOriginal.fecha_pago}`;
+  ov_uE(() => { setFacForm(facOriginal); }, [llaveFac]);
+
+  const guardarFactura = async () => {
+    const cuerpo = L.armarFactura(facOriginal, facForm);
+    if (cuerpo === null) return;
+    setOcupado(true);
+    const r = await window.api.ordenFactura(folio, cuerpo);
+    setOcupado(false);
+    if (r.ok) {
+      setDet(r.data);
+      onCambio(r.data);
+      toast.success(cuerpo.factura ? 'Factura relacionada' : 'Factura quitada', folio);
+      if (cuerpo.factura && window.fireConfetti) window.fireConfetti();
+      return;
+    }
+    if (r.status === 404 || r.status === 409) { toast.warn('La orden cambió', r.detalle || r.error); cargar(); onCambio(null); }
+    else toast.error('No se pudo guardar la factura', r.detalle || r.error);
+  };
+
+  const guardarSeguimiento = async () => {
+    const cuerpo = L.armarSeguimiento(segGuardado, segValor, segDetalle);
+    if (cuerpo === null) return;
+    setOcupado(true);
+    const r = await window.api.ordenSeguimientoEnvio(folio, cuerpo);
+    setOcupado(false);
+    if (r.ok) {
+      setDet(r.data);
+      onCambio(r.data);
+      toast.success('Seguimiento guardado', folio);
+      return;
+    }
+    if (r.status === 404 || r.status === 409) { toast.warn('La orden cambió', r.detalle || r.error); cargar(); onCambio(null); }
+    else toast.error('No se pudo guardar el seguimiento', r.detalle || r.error);
+  };
 
   const marcar = async (cual, valor) => {
     const fn = cual === 'factura' ? window.api.ordenFacturaEnviada : window.api.ordenEntregadaMostrador;
@@ -132,11 +421,23 @@ function OvDetalle({ folio, resumen, nivel, onCambio, onVerCotizacion }) {
   const pMos = L.puedeMarcar(orden, 'mostrador', nivel);
   const envio = orden.envio || {};
   const fc = orden.factura_cotizacion;
+  const pSeg = L.puedeMarcar(orden, 'seguimiento', nivel);
+  const segError = L.validarSeguimiento(segValor, segDetalle);
+  const segCuerpo = L.armarSeguimiento(segGuardado, segValor, segDetalle);
+  const pRel = L.puedeRelacionarFactura(orden, nivel);
+  const pFirma = L.puedeFirmarOComplemento(orden, nivel);
+  const facError = L.validarFactura(facForm);
+  const facCuerpo = L.armarFactura(facOriginal, facForm);
+  const conCot = !!(det.cotizacion && det.cotizacion.codigo);
+  const datosCot = det.cotizacion_datos || null;
 
   return (
     <div className="ov-detalle">
       {ConfirmModal}
       {rastreando && <OvRastreoModal guia={rastreando} onClose={() => setRastreando(null)}/>}
+      {firmando && conCot && <OvFirmaModal codigo={det.cotizacion.codigo} usuario={user} onClose={() => setFirmando(false)} onGuardada={cargar}/>}
+      {viendoFirma && conCot && <OvVerFirmaModal folio={folio} codigo={det.cotizacion.codigo} onClose={() => setViendoFirma(false)}/>}
+      {complemento && conCot && <OvComplementoModal codigo={det.cotizacion.codigo} total={datosCot?.total} usuario={user} onClose={() => setComplemento(false)}/>}
 
       <div className="ov-grid">
         <div>
@@ -182,6 +483,61 @@ function OvDetalle({ folio, resumen, nivel, onCambio, onVerCotizacion }) {
               title={pMos.ok ? '' : pMos.motivo} onClick={() => alternar('mostrador', 'Entregada en mostrador', envio.entregada_mostrador)}>
               {envio.entregada_mostrador ? 'Quitar «Entregada en mostrador»' : 'Marcar entregada en mostrador'}
             </button>
+          </div>
+          <div className="ov-factura">
+            <span className="ov-etiqueta">Relacionar factura</span>
+            <input className="input" type="text" maxLength={L.FACTURA_MAX} placeholder="N° factura (vacío = quitar)" aria-label="N° factura"
+              value={facForm.factura} disabled={ocupado || !pRel.ok} title={pRel.motivo}
+              onChange={e => setFacForm(f => ({ ...f, factura: e.target.value }))}/>
+            <select className="select" aria-label="Método de pago" value={facForm.forma_pago}
+              disabled={ocupado || !pRel.ok || !conCot || !String(facForm.factura).trim()}
+              title={conCot ? '' : 'Solo se guarda en órdenes que vienen de una cotización'}
+              onChange={e => setFacForm(f => ({ ...f, forma_pago: e.target.value }))}>
+              <option value="">Método de pago —</option>
+              {facForm.forma_pago && !COT_FORMAS_PAGO.includes(facForm.forma_pago) && <option value={facForm.forma_pago}>{facForm.forma_pago}</option>}
+              {COT_FORMAS_PAGO.map(f => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <input className="input" type="date" aria-label="Fecha de pago" value={facForm.fecha_pago}
+              disabled={ocupado || !pRel.ok || !conCot || !String(facForm.factura).trim()}
+              title={conCot ? '' : 'Solo se guarda en órdenes que vienen de una cotización'}
+              onChange={e => setFacForm(f => ({ ...f, fecha_pago: e.target.value }))}/>
+            <button className="btn btn-primary btn-sm" title={facError || pRel.motivo}
+              disabled={ocupado || !pRel.ok || !!facError || facCuerpo === null}
+              onClick={() => askConfirm(facCuerpo && facCuerpo.factura ? `¿Relacionar la factura ${facCuerpo.factura} a ${folio}?` : `¿Quitar la factura de ${folio}?`, guardarFactura)}>
+              {facCuerpo === null ? 'Sin cambios' : 'Guardar factura'}
+            </button>
+            {facError && <div className="crm-error">{facError}</div>}
+            {!conCot && <div className="td-muted">Orden sin cotización: la factura marca las partidas; método y fecha de pago solo se guardan con cotización.</div>}
+          </div>
+          <div className="ov-marcas">
+            <button className="btn btn-ghost btn-sm" disabled={ocupado || !pFirma.ok} title={pFirma.motivo} onClick={() => setFirmando(true)}>
+              <Icon name="edit" size={12}/> Firmar
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={!conCot || !datosCot?.firmada} title={conCot ? (datosCot?.firmada ? '' : 'Aún sin firma') : 'La orden no viene de una cotización'}
+              onClick={() => setViendoFirma(true)}>
+              <Icon name="eye" size={12}/> Ver firma
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={ocupado || !pFirma.ok} title={pFirma.motivo} onClick={() => setComplemento(true)}>
+              <Icon name="plus" size={12}/> Complemento de pago
+            </button>
+          </div>
+          <div className="ov-seguimiento">
+            <span className="ov-etiqueta">Seguimiento del envío</span>{' '}
+            <select className="input" value={segValor} disabled={ocupado || !pSeg.ok} title={pSeg.motivo}
+              onChange={e => setSegValor(e.target.value)}>
+              {L.SEGUIMIENTOS.map(x => <option key={x.id} value={x.id}>{x.etiqueta}</option>)}
+            </select>
+            {segValor === 'OTROS' && (
+              <input className="input" type="text" maxLength={L.SEGUIMIENTO_OTROS_MAX} placeholder="Detalle (obligatorio)"
+                value={segDetalle} disabled={ocupado || !pSeg.ok} onChange={e => setSegDetalle(e.target.value)}/>
+            )}
+            <button className="btn btn-secondary btn-sm" title={segError || pSeg.motivo}
+              disabled={ocupado || !pSeg.ok || !!segError || segCuerpo === null} onClick={guardarSeguimiento}>
+              {segCuerpo === null ? 'Sin cambios' : 'Guardar seguimiento'}
+            </button>
+            {segGuardado && segGuardado.valor && (
+              <div className="td-muted">Capturado por {segGuardado.por || '—'} el {L.fecha(segGuardado.fecha)}</div>
+            )}
           </div>
           {orden.estado === 'cancelada' && <div className="td-muted">Orden cancelada: las marcas no se pueden cambiar.</div>}
         </div>
@@ -329,6 +685,7 @@ function PageOrdenesVenta({ user }) {
                   const fac = L.textoFactura(o.factura);
                   const pago = L.textoPago(o.pago);
                   const env = L.textoEnvio(o.envio);
+                  const seg = L.textoSeguimiento(o.seguimiento_envio);
                   const cot = L.textoCotizacion(o.cotizacion);
                   const abre = abierta === o.folio;
                   return (
@@ -352,12 +709,13 @@ function PageOrdenesVenta({ user }) {
                         <td>
                           <OvBadge tono={env.tono}>{env.texto}</OvBadge>{env.contador && <span className="td-muted ov-sub"> · {env.contador}</span>}
                           {env.detalle && <div className="td-muted ov-sub">{env.detalle}</div>}
+                          {seg.valor && <div className="ov-sub" title="Seguimiento manual del envío"><OvBadge tono={seg.tono}>{seg.texto}</OvBadge></div>}
                         </td>
                         <td className="td-right">{L.dinero(o.total)}</td>
                       </tr>
                       {abre && (
                         <tr className="ov-fila-detalle"><td colSpan={8}>
-                          <OvDetalle folio={o.folio} resumen={o} nivel={nivel} onVerCotizacion={irACotizacion}
+                          <OvDetalle folio={o.folio} resumen={o} nivel={nivel} user={user} onVerCotizacion={irACotizacion}
                             onCambio={() => cargar(true)}/>
                         </td></tr>
                       )}

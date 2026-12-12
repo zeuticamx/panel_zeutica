@@ -59,27 +59,6 @@
     return `${partes.join('_')}.pdf`;
   }
 
-  // Registro de POST /relacionFactura para UNA cotización, o null si no cambió nada
-  // respecto a `original` (mismas claves: relacion_factura, forma_pago, fecha_pago).
-  function armarRegistroRelacion(cot, editado, original) {
-    const e = editado || {};
-    const o = original || {};
-    const sinCambios = (e.relacion_factura || '') === (o.relacion_factura || '')
-      && (e.forma_pago || '') === (o.forma_pago || '')
-      && (e.fecha_pago || '') === (o.fecha_pago || '');
-    if (sinCambios) return null;
-    return {
-      id: cot?.id ?? null,
-      nombre: cot?.empresa || null,
-      codigo_cotizacion: cot?.codigo_cotizacion,
-      relacion_factura: String(e.relacion_factura || '').trim() || null,
-      forma_pago: e.forma_pago || null,
-      // Alias: el endpoint aún espera metodo_pago para esta columna.
-      metodo_pago: e.forma_pago || null,
-      fecha_pago: e.fecha_pago || null,
-    };
-  }
-
   // ---- Cancelación (borrado lógico). Solo anticipa: manda el backend (409/403/404). ----
   const estaCancelada = c => !!c && Number(c.cancelada) === 1;
   const esAutor = (c, usuario) =>
@@ -126,8 +105,8 @@
   // Cotizaciones que siguen vivas: no vendidas, no canceladas y vigentes (KPIs y pipeline).
   const esAbiertaVigente = (c, hoy) => !estaCancelada(c) && !c.vendido && esVigente(c, hoy);
 
-  // Seguimiento: catálogo cerrado (espejo de servicios/cotizacion_seguimiento.py; manda el backend).
-  // «OTROS» lleva un detalle de texto libre en seguimiento_otros.
+  // Seguimiento ANTERIOR (solo lectura): catálogo viejo (ESPERANDO, PAGADO, ENVIADO, ENTREGADO, OTROS) o texto libre.
+  // Ya no se edita: el seguimiento del envío se captura en Órdenes de venta.
   const SEGUIMIENTOS = ['ESPERANDO', 'PAGADO', 'ENVIADO', 'ENTREGADO', 'OTROS'];
   const SEGUIMIENTO_OTROS_MAX = 255;
   const limpiarDetalle = t => String(t == null ? '' : t).split(/\s+/).filter(Boolean).join(' ');
@@ -143,26 +122,6 @@
     }
     return { valor: 'OTROS', otros: limpiarDetalle(crudo).slice(0, SEGUIMIENTO_OTROS_MAX) };
   }
-
-  function validarSeguimiento(valor, otros) {
-    if (!valor) return { ok: true, motivo: '' };
-    if (!SEGUIMIENTOS.includes(valor)) return { ok: false, motivo: 'Seguimiento inválido' };
-    if (valor !== 'OTROS') return { ok: true, motivo: '' };
-    const d = limpiarDetalle(otros);
-    if (!d) return { ok: false, motivo: 'Con OTROS escribe el detalle' };
-    if (d.length > SEGUIMIENTO_OTROS_MAX) return { ok: false, motivo: `Máximo ${SEGUIMIENTO_OTROS_MAX} caracteres` };
-    return { ok: true, motivo: '' };
-  }
-
-  const mismoSeguimiento = (a, b) =>
-    (a?.valor || '') === (b?.valor || '') &&
-    (a?.valor === 'OTROS' ? limpiarDetalle(a.otros) === limpiarDetalle(b?.otros) : true);
-
-  // Cuerpo para api.actualizarSeguimiento: sin valor = null (sin seguimiento).
-  const armarPayloadSeguimiento = (valor, otros) => ({
-    seguimiento: valor || null,
-    seguimiento_otros: valor === 'OTROS' ? limpiarDetalle(otros) : null,
-  });
 
   // ---- Spec 002: seguimiento por interacciones, próxima acción y vendida con orden ----
   // «Registrar interacción» solo en abiertas (ni vendidas ni canceladas). Manda el backend (409).
@@ -188,8 +147,8 @@
 
   const mod = {
     puedeRegistrarInteraccion, puedeReabrir, textoSeguimientoAnterior, proximaAccionDe, estadoVendida,
-    SEGUIMIENTOS, SEGUIMIENTO_OTROS_MAX, seguimientoDe, validarSeguimiento, mismoSeguimiento, armarPayloadSeguimiento,
-    armarPayloadCotizacion, nombreArchivoCotizacion, armarRegistroRelacion,
+    SEGUIMIENTOS, SEGUIMIENTO_OTROS_MAX, seguimientoDe,
+    armarPayloadCotizacion, nombreArchivoCotizacion,
     estaCancelada, puedeCancelar, puedeReactivar, puedeEnviar, esVigente, coincideConPestana, esAbiertaVigente,
   };
 

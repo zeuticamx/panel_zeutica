@@ -127,6 +127,90 @@
     return { ok: true, motivo: '' };
   }
 
+  // Seguimiento manual del envío (mismo catálogo que el backend; manda el backend).
+  const SEGUIMIENTOS = [
+    { id: 'SIN_ENVIO', etiqueta: 'Sin envío' },
+    { id: 'POR_DESPACHAR', etiqueta: 'Por despachar' },
+    { id: 'EN_TRANSITO', etiqueta: 'En tránsito' },
+    { id: 'ENTREGADO', etiqueta: 'Entregado' },
+    { id: 'OTROS', etiqueta: 'Otros' },
+  ];
+  const SEGUIMIENTO_OTROS_MAX = 255;
+  const TONO_SEGUIMIENTO = { SIN_ENVIO: 'muted', POR_DESPACHAR: 'warn', EN_TRANSITO: 'info', ENTREGADO: 'ok', OTROS: 'info' };
+
+  // Texto de la insignia: «Otros» muestra su detalle. Sin captura = «Sin envío».
+  function textoSeguimiento(s) {
+    const valor = s && s.valor ? s.valor : null;
+    if (!valor) return { texto: 'Sin envío', tono: 'muted', valor: null };
+    const base = (SEGUIMIENTOS.find(x => x.id === valor) || { etiqueta: valor }).etiqueta;
+    const detalle = valor === 'OTROS' && s.detalle ? String(s.detalle).trim() : '';
+    return { texto: detalle ? `${base}: ${detalle}` : base, tono: TONO_SEGUIMIENTO[valor] || 'muted', valor };
+  }
+
+  // Aviso temprano ('' = válido): «Otros» exige detalle de máximo 255 caracteres.
+  function validarSeguimiento(valor, detalle) {
+    if (!SEGUIMIENTOS.some(x => x.id === valor)) return 'Elige un seguimiento';
+    if (valor !== 'OTROS') return '';
+    const d = String(detalle || '').trim();
+    if (!d) return 'Escribe el detalle de «Otros»';
+    if (d.length > SEGUIMIENTO_OTROS_MAX) return `El detalle admite máximo ${SEGUIMIENTO_OTROS_MAX} caracteres`;
+    return '';
+  }
+
+  // null = sin cambios (no se manda nada); si no, el cuerpo del PATCH (con la versión leída).
+  function armarSeguimiento(original, valor, detalle) {
+    const actual = original && original.valor ? original.valor : null;
+    const detActual = actual === 'OTROS' ? String(original.detalle || '').trim() : '';
+    const detNuevo = valor === 'OTROS' ? String(detalle || '').trim() : '';
+    if (actual === valor && detActual === detNuevo) return null;
+    const cuerpo = { valor };
+    if (valor === 'OTROS') cuerpo.detalle = detNuevo;
+    if (original && original.version != null) cuerpo.version = original.version;
+    return cuerpo;
+  }
+
+  // Relación de factura (la captura la orden; Cotizaciones solo la muestra). Mismos límites que el backend.
+  const FACTURA_MAX = 100;
+
+  // Aviso temprano ('' = válido). Sin factura no se valida nada más: método y fecha se descartan.
+  function validarFactura(form) {
+    const f = String((form && form.factura) || '').trim();
+    if (!f) return '';
+    if (f.length > FACTURA_MAX) return `La factura admite máximo ${FACTURA_MAX} caracteres`;
+    const d = String((form && form.fecha_pago) || '').trim();
+    if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'La fecha de pago debe tener el formato AAAA-MM-DD';
+    return '';
+  }
+
+  // null = sin cambios (no se manda nada); si no, el cuerpo del PATCH. `original` y `form` usan las claves
+  // factura, forma_pago y fecha_pago. Sin factura el cuerpo lleva solo `factura: null` (quita la relación).
+  function armarFactura(original, form) {
+    const n = v => String(v || '').trim();
+    const o = original || {};
+    const e = form || {};
+    const fac = n(e.factura);
+    if (!fac) return n(o.factura) ? { factura: null } : null;
+    const igual = n(o.factura) === fac && n(o.forma_pago) === n(e.forma_pago) && n(o.fecha_pago) === n(e.fecha_pago);
+    if (igual) return null;
+    return { factura: fac, metodo_pago: n(e.forma_pago) || null, fecha_pago: n(e.fecha_pago) || null };
+  }
+
+  // Solo anticipa: manda el backend (403 developer, 409 cancelada).
+  function puedeRelacionarFactura(orden, nivel) {
+    if (nivel === 'developer') return { ok: false, motivo: 'Developer solo puede consultar' };
+    if (!orden || orden.estado !== 'activa') return { ok: false, motivo: 'La orden está cancelada' };
+    return { ok: true, motivo: '' };
+  }
+
+  // Firma y complemento de pago son de la cotización de origen: sin ella no hay dónde guardarlos.
+  function puedeFirmarOComplemento(orden, nivel) {
+    const base = puedeRelacionarFactura(orden, nivel);
+    if (!base.ok) return base;
+    if (!orden.cotizacion || !orden.cotizacion.codigo) return { ok: false, motivo: 'La orden no viene de una cotización' };
+    if (orden.cotizacion.cancelada) return { ok: false, motivo: 'La cotización está cancelada' };
+    return { ok: true, motivo: '' };
+  }
+
   function accionesGuia(g) {
     const guia = String(g?.tracking_number || '').trim();
     const carrier = String(g?.carrier || '').trim();
@@ -166,6 +250,8 @@
     LIMITE_DEFECTO, LIMITE_MAX, BUSQUEDA_MAX, FILTROS, SIN_DATO,
     dinero, fecha, validarBusqueda, armarQuery, conteoDe, pagina,
     textoFactura, textoPago, tonoEstatus, textoEnvio, textoCotizacion,
+    SEGUIMIENTOS, SEGUIMIENTO_OTROS_MAX, textoSeguimiento, validarSeguimiento, armarSeguimiento,
+    FACTURA_MAX, validarFactura, armarFactura, puedeRelacionarFactura, puedeFirmarOComplemento,
     puedeMarcar, accionesGuia, mensajeRastreo, eventosRastreo,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = mod;

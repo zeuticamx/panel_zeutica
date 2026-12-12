@@ -91,22 +91,6 @@ test('nombreArchivoCotizacion quita caracteres inválidos en Windows', () => {
   assert.equal(logica.nombreArchivoCotizacion(null, ''), 'Cotizacion.pdf');
 });
 
-test('armarRegistroRelacion: sin cambios devuelve null', () => {
-  const o = { relacion_factura: 'F-1', forma_pago: '01 - Efectivo', fecha_pago: '2026-10-01' };
-  assert.equal(logica.armarRegistroRelacion({ id: 1, codigo_cotizacion: 'C1' }, { ...o }, o), null);
-});
-
-test('armarRegistroRelacion: arma el registro y limpia la factura vacía', () => {
-  const o = { relacion_factura: 'F-1', forma_pago: '', fecha_pago: '' };
-  const r = logica.armarRegistroRelacion(
-    { id: 7, codigo_cotizacion: 'C7', empresa: 'Uno' },
-    { relacion_factura: '  ', forma_pago: '03 - SPEI', fecha_pago: '2026-10-02' }, o);
-  assert.deepEqual(r, {
-    id: 7, nombre: 'Uno', codigo_cotizacion: 'C7', relacion_factura: null,
-    forma_pago: '03 - SPEI', metodo_pago: '03 - SPEI', fecha_pago: '2026-10-02',
-  });
-});
-
 // ===== Cancelación de cotizaciones =====
 const viva = { codigo_cotizacion: 'ZTC-1', usuario: 'ana', vendido: 0, relacion_factura: null, cancelada: 0, fecha_vencimiento: '2026-12-01 10:00:00' };
 
@@ -185,19 +169,6 @@ test('esAbiertaVigente excluye vendidas, vencidas y canceladas', () => {
     assert.deepStrictEqual(L.seguimientoDe({ seguimiento: 'pagado' }), { valor: 'PAGADO', otros: '' });
     assert.deepStrictEqual(L.seguimientoDe({ seguimiento: 'OTROS', seguimiento_otros: ' a  b ' }), { valor: 'OTROS', otros: 'a b' });
     assert.deepStrictEqual(L.seguimientoDe({ seguimiento: 'le llamé el lunes' }), { valor: 'OTROS', otros: 'le llamé el lunes' });
-  });
-  test('validarSeguimiento: OTROS exige detalle', () => {
-    assert.strictEqual(L.validarSeguimiento('', '').ok, true);
-    assert.strictEqual(L.validarSeguimiento('ENVIADO', '').ok, true);
-    assert.strictEqual(L.validarSeguimiento('OTROS', '  ').ok, false);
-    assert.strictEqual(L.validarSeguimiento('OTROS', 'x'.repeat(256)).ok, false);
-    assert.strictEqual(L.validarSeguimiento('XX', '').ok, false);
-  });
-  test('payload y comparación', () => {
-    assert.deepStrictEqual(L.armarPayloadSeguimiento('PAGADO', 'zz'), { seguimiento: 'PAGADO', seguimiento_otros: null });
-    assert.deepStrictEqual(L.armarPayloadSeguimiento('', ''), { seguimiento: null, seguimiento_otros: null });
-    assert.strictEqual(L.mismoSeguimiento({ valor: 'OTROS', otros: 'a  b' }, { valor: 'OTROS', otros: 'a b' }), true);
-    assert.strictEqual(L.mismoSeguimiento({ valor: 'PAGADO' }, { valor: 'ENVIADO' }), false);
   });
 }
 

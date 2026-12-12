@@ -576,13 +576,6 @@ const api = {
       body: JSON.stringify({ motivo: motivo || null }),
     });
   },
-  async relacionFactura(records, usuario) {
-    const u = usuario || api.usuario;
-    const payload = Array.isArray(records)
-      ? records.map(r => ({ ...r, usuario: u }))
-      : { ...records, usuario: u };
-    return tryFetch('/zeutica/relacionFactura', { method: 'POST', body: JSON.stringify(payload) });
-  },
   async firmarCotizacion(payload) {
     return tryFetch('/zeutica/firma-ventas', { method: 'POST', body: JSON.stringify(payload) });
   },
@@ -1230,9 +1223,28 @@ const api = {
       method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
     });
   },
+  // Relaciona (o quita con `factura: null`) la factura de la orden; el backend marca las partidas y la cotización.
+  async ordenFactura(folio, cuerpo) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/factura`, {
+      method: 'PATCH', body: JSON.stringify(cuerpo),
+    });
+  },
+  // Firma (PNG base64) de la cotización de la orden.
+  async ordenFirma(folio) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/firma`);
+  },
   async ordenEntregadaMostrador(folio, valor) {
     return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/entregada-mostrador`, {
       method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
+    });
+  },
+  // Seguimiento manual del envío. `version` opcional: si otra persona lo cambió antes, el backend da 409.
+  async ordenSeguimientoEnvio(folio, { valor, detalle, version }) {
+    const cuerpo = { valor };
+    if (detalle !== undefined && detalle !== null) cuerpo.detalle = detalle;
+    if (version !== undefined && version !== null) cuerpo.version = version;
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/seguimiento`, {
+      method: 'PATCH', body: JSON.stringify(cuerpo),
     });
   },
   async skydropxRastreo(trackingNumber, carrierName) {

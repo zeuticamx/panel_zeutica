@@ -60,97 +60,6 @@ const COT_COMENTARIOS = [
   'OTROS...',
 ];
 
-function CotFirmaCanvas({ onSave, onCancel, saving }) {
-  const canvasRef = rp_uR(null);
-  const drawing = rp_uR(false);
-  const [confirmSave, setConfirmSave] = rp_uS(false);
-
-  const getPos = (e, canvas) => {
-    const rect = canvas.getBoundingClientRect();
-    const src = e.touches ? e.touches[0] : e;
-    return { x: src.clientX - rect.left, y: src.clientY - rect.top };
-  };
-
-  const startDraw = (e) => {
-    e.preventDefault();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    drawing.current = true;
-    const ctx = canvas.getContext('2d');
-    const { x, y } = getPos(e, canvas);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-  };
-
-  const draw = (e) => {
-    e.preventDefault();
-    if (!drawing.current) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    const { x, y } = getPos(e, canvas);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  };
-
-  const stopDraw = () => { drawing.current = false; };
-
-  const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-  };
-
-  const save = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const b64 = canvas.toDataURL('image/png').split(',')[1];
-    onSave(b64);
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <canvas
-        ref={canvasRef}
-        width={460}
-        height={160}
-        style={{ border: '1px solid var(--line-strong)', borderRadius: 'var(--r-md)', background: '#fff', cursor: 'crosshair', touchAction: 'none', width: '100%' }}
-        onMouseDown={startDraw}
-        onMouseMove={draw}
-        onMouseUp={stopDraw}
-        onMouseLeave={stopDraw}
-        onTouchStart={startDraw}
-        onTouchMove={draw}
-        onTouchEnd={stopDraw}
-      />
-      {confirmSave && (
-        <div style={{ fontSize: 12, color: 'var(--warn)', padding: '8px 12px', background: 'var(--warn-bg)', borderRadius: 'var(--r-md)', border: '1px solid var(--warn)' }}>
-          ¿Confirmar guardar esta firma digital? Esta acción no se puede deshacer.
-        </div>
-      )}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button className="btn btn-ghost btn-sm" onClick={() => { clearCanvas(); setConfirmSave(false); }}>Limpiar</button>
-        <button className="btn btn-secondary btn-sm" onClick={() => { setConfirmSave(false); onCancel(); }}>Cancelar</button>
-        {confirmSave ? (
-          <>
-            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmSave(false)}>No</button>
-            <button className="btn btn-primary btn-sm" disabled={saving} onClick={save}>
-              {saving ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Sí, guardar</>}
-            </button>
-          </>
-        ) : (
-          <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => setConfirmSave(true)}>
-            <Icon name="check" size={13}/> Guardar firma
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function PageCotizaciones({ user }) {
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
@@ -177,19 +86,6 @@ function PageCotizaciones({ user }) {
   const [comentarioCustom, setComentarioCustom] = rp_uS('');
   const [submitting, setSubmitting] = rp_uS(false);
   const [verLoading, setVerLoading] = rp_uS(null);
-  // Código de la cotización cuyo modal «Relacionar factura» está abierto, y su borrador.
-  const [relacionCodigo, setRelacionCodigo] = rp_uS(null);
-  const [relacionEdit, setRelacionEdit] = rp_uS({});
-  const [savingRelacion, setSavingRelacion] = rp_uS(false);
-  const [firmaModal, setFirmaModal] = rp_uS(null);
-  const [verFirmaModal, setVerFirmaModal] = rp_uS(null);
-  const [savingFirma, setSavingFirma] = rp_uS(false);
-  const [complementoModal, setComplementoModal] = rp_uS(null);
-  const [complementos, setComplementos] = rp_uS([]);
-  const [loadingComplementos, setLoadingComplementos] = rp_uS(false);
-  const [nuevoComplemento, setNuevoComplemento] = rp_uS('');
-  const [nuevoPago, setNuevoPago] = rp_uS('');
-  const [savingComplemento, setSavingComplemento] = rp_uS(false);
   // Cancelar (inactivar, no se elimina): cotización cuyo modal de motivo está abierto, y el
   // código que está cancelándose / reactivándose (bloquea los botones de esa fila).
   const [cancelarModal, setCancelarModal] = rp_uS(null);
@@ -222,30 +118,6 @@ function PageCotizaciones({ user }) {
     try { folio = sessionStorage.getItem('zeutica-buscar-cotizacion'); sessionStorage.removeItem('zeutica-buscar-cotizacion'); } catch {}
     if (folio) { setQ(folio); setEstado('todos'); }
   }, []);
-
-  // Valores de relación tal como están en BD: sirven de base para saber qué cambió el usuario.
-  const cotValoresOriginales = (cot) => ({
-    relacion_factura: cot.relacion_factura || '',
-    forma_pago: cotNormalizaFormaPago(cot.metodo_pago),
-    fecha_pago: cot.fecha_pago ? cot.fecha_pago.slice(0, 10) : '',
-  });
-
-  const abrirRelacion = (cot) => {
-    setRelacionEdit(cotValoresOriginales(cot));
-    setRelacionCodigo(cot.codigo_cotizacion);
-  };
-  const cerrarRelacion = () => { if (!savingRelacion) setRelacionCodigo(null); };
-
-  // ESC cierra el modal de relación, pero solo si no hay encima el de firma o complementos
-  // (esos se muestran después en el DOM y quedan arriba).
-  rp_uE(() => {
-    if (!relacionCodigo) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !firmaModal && !verFirmaModal && !complementoModal && !savingRelacion) setRelacionCodigo(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [relacionCodigo, firmaModal, verFirmaModal, complementoModal, savingRelacion]);
 
   // Guías Skydropx con su último estatus. Se pide una sola vez y se arma el mapa
   // por código de cotización; cada renglón solo lee su entrada.
@@ -418,111 +290,6 @@ function PageCotizaciones({ user }) {
       toast.error(`No se pudo guardar la cotización ${nuevoCodigo}`, r.error);
     }
   };
-
-  const guardarFirma = async (firma_base64) => {
-    if (!firmaModal) return;
-    setSavingFirma(true);
-    const payload = {
-      codigo_cotizacion: firmaModal.codigo,
-      firma_base64,
-      usuario: user || '',
-      fecha_firma: new Date().toISOString(),
-    };
-    const r = await window.api.firmarCotizacion(payload);
-    setSavingFirma(false);
-    if (r.ok) {
-      toast.success('Firma guardada', firmaModal.codigo);
-      window.fireConfetti();
-      setCots(prev => prev.map(c => c.codigo_cotizacion === firmaModal.codigo ? { ...c, firma_envio: firma_base64 } : c));
-      setFirmaModal(null);
-    } else {
-      toast.error(`No se pudo guardar la firma de ${firmaModal.codigo}`, r.error);
-    }
-  };
-
-  rp_uE(() => {
-    if (!complementoModal) { setComplementos([]); setNuevoComplemento(''); setNuevoPago(''); return; }
-    setLoadingComplementos(true);
-    (async () => {
-      const data = await window.api.complementosPago(complementoModal.codigo_cotizacion);
-      setComplementos(data);
-      setLoadingComplementos(false);
-    })();
-  }, [complementoModal]);
-
-  // El pago capturado no puede exceder el saldo: total menos lo ya registrado.
-  const totalComplemento = Number(complementoModal?.total) || 0;
-  const pagadoComplemento = rp_uM(
-    () => complementos.reduce((s, c) => s + (Number(c.pago) || 0), 0),
-    [complementos]
-  );
-  const saldoComplemento = totalComplemento - pagadoComplemento;
-  const pagoNum = Math.round((Number(nuevoPago) || 0) * 100) / 100;
-  const pagoExcedeTotal = pagoNum > saldoComplemento;
-
-  const guardarComplemento = async () => {
-    if (!complementoModal || !nuevoComplemento || !nuevoPago) return;
-    if (pagoNum <= 0) {
-      toast.error('Pago inválido', 'Ingresa un monto mayor a cero');
-      return;
-    }
-    if (pagoExcedeTotal) {
-      toast.error('Pago inválido', `El pago no puede superar el saldo de ${window.fmt.mxn(saldoComplemento)}`);
-      return;
-    }
-    setSavingComplemento(true);
-    const payload = {
-      codigo_cotizacion: complementoModal.codigo_cotizacion,
-      complemento: nuevoComplemento,
-      pago: pagoNum,
-      usuario: user || '',
-    };
-    const r = await window.api.registrarComplementoPago(payload);
-    setSavingComplemento(false);
-    if (r.ok) {
-      toast.success('Complemento agregado', complementoModal.codigo_cotizacion);
-      window.fireConfetti();
-      setNuevoComplemento('');
-      setNuevoPago('');
-      const data = await window.api.complementosPago(complementoModal.codigo_cotizacion);
-      setComplementos(data);
-    } else {
-      toast.error(`No se pudo guardar el complemento de ${complementoModal.codigo_cotizacion}`, r.error);
-    }
-  };
-
-  const guardarRelacion = async () => {
-    const cot = cots.find(c => c.codigo_cotizacion === relacionCodigo);
-    if (!cot) return;
-    // Solo se envía si algo cambió respecto a BD.
-    const registro = window.cotizacionLogica.armarRegistroRelacion(cot, relacionEdit, cotValoresOriginales(cot));
-    if (!registro) { toast.warn('Sin cambios', 'No modificaste la relación'); return; }
-    setSavingRelacion(true);
-    const r = await window.api.relacionFactura([registro]);
-    setSavingRelacion(false);
-    if (r.ok) {
-      toast.success('Relación guardada', cot.codigo_cotizacion);
-      window.fireConfetti();
-      setRelacionCodigo(null);
-      setCots(await window.api.cotizaciones());
-    } else {
-      toast.error(`No se pudo guardar la relación de ${cot.codigo_cotizacion}`, r.error);
-    }
-  };
-
-  // Recarga la lista del backend: la cancelación la puede mover otra persona.
-  const recargarCotizaciones = async () => setCots(await window.api.cotizaciones());
-
-  const abrirCancelar = (c) => { setMotivoCancelar(''); setCancelarModal(c); };
-  const cerrarCancelar = () => { if (!cancelando) setCancelarModal(null); };
-
-  // ESC cierra el modal de cancelación (si no está guardando).
-  rp_uE(() => {
-    if (!cancelarModal) return;
-    const onKey = (e) => { if (e.key === 'Escape' && !cancelando) setCancelarModal(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [cancelarModal, cancelando]);
 
   const confirmarCancelar = async () => {
     const codigo = cancelarModal.codigo_cotizacion;
@@ -888,197 +655,8 @@ function PageCotizaciones({ user }) {
         </div>
       )}
 
-      {relacionCodigo && (() => {
-        const cot = cots.find(c => c.codigo_cotizacion === relacionCodigo);
-        if (!cot) return null;
-        const ed = relacionEdit;
-        const setEd = (k, v) => setRelacionEdit(prev => ({ ...prev, [k]: v }));
-        return (
-          <div className="modal-backdrop" onClick={cerrarRelacion}>
-            <div className="modal" onClick={e => e.stopPropagation()}>
-              <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-                <div>
-                  <h3 className="card-title">Relacionar factura</h3>
-                  <p className="card-subtitle mono" style={{ fontSize: 11 }}>
-                    {cot.codigo_cotizacion} · {cot.empresa} · {window.fmt.mxn(cot.total)}
-                  </p>
-                </div>
-                <button className="btn btn-ghost btn-icon btn-sm" onClick={cerrarRelacion}><Icon name="x" size={14}/></button>
-              </div>
-              <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <p style={{ fontSize: 12, color: 'var(--fg-2)' }}>
-                  La factura aplica a toda la cotización (todos sus items): {(cot.items || []).map(i => i.nombre_producto).join(', ') || 'sin items'}.
-                </p>
-                <div className="field">
-                  <label className="field-label">N° Factura</label>
-                  <input className="input" value={ed.relacion_factura || ''}
-                    onChange={e => setEd('relacion_factura', e.target.value)} placeholder="N° factura"/>
-                  <span style={{ fontSize: 11, color: 'var(--fg-2)' }}>Déjalo vacío para quitar la factura: las ventas de esta cotización con esa factura regresan a pendientes.</span>
-                </div>
-                <div className="field">
-                  <label className="field-label">Método de pago</label>
-                  <select className="select" value={ed.forma_pago || ''} onChange={e => setEd('forma_pago', e.target.value)}>
-                    <option value="">—</option>
-                    {/* Valor fuera del catálogo (clave vieja o texto libre): se muestra tal cual en vez de quedar vacío. */}
-                    {ed.forma_pago && !COT_FORMAS_PAGO.includes(ed.forma_pago) && (
-                      <option value={ed.forma_pago}>{ed.forma_pago}</option>
-                    )}
-                    {COT_FORMAS_PAGO.map(f => (
-                      <option key={f} value={f}>{f}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="field-label">Fecha de pago</label>
-                  <input className="input" type="date" value={ed.fecha_pago || ''} onChange={e => setEd('fecha_pago', e.target.value)}/>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn btn-ghost btn-sm" onClick={() => setFirmaModal({ codigo: cot.codigo_cotizacion })}>
-                    <Icon name="edit" size={12}/> Firmar
-                  </button>
-                  <button className="btn btn-ghost btn-sm" disabled={!cot.firma_envio}
-                    onClick={() => setVerFirmaModal({ codigo: cot.codigo_cotizacion, firma_b64: cot.firma_envio })}>
-                    <Icon name="eye" size={12}/> Ver firma
-                  </button>
-                  <button className="btn btn-ghost btn-sm"
-                    onClick={() => setComplementoModal({ codigo_cotizacion: cot.codigo_cotizacion, total: cot.total })}>
-                    <Icon name="plus" size={12}/> Complemento de pago
-                  </button>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <button className="btn btn-secondary btn-sm" disabled={savingRelacion} onClick={cerrarRelacion}>Cancelar</button>
-                  <button className="btn btn-primary btn-sm" disabled={savingRelacion}
-                    onClick={() => askConfirm(`¿Guardar la relación de ${cot.codigo_cotizacion}?`, guardarRelacion)}>
-                    {savingRelacion ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Guardar relación</>}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
       {showClienteNuevo && window.ClienteNuevoModal && (
         <window.ClienteNuevoModal onCreated={clienteCreado} onClose={() => setShowClienteNuevo(false)}/>
-      )}
-
-      {firmaModal && (
-        <div className="modal-backdrop" onClick={() => setFirmaModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-              <div>
-                <h3 className="card-title">Captura de firma digital</h3>
-                <p className="card-subtitle mono" style={{ fontSize: 11 }}>{firmaModal.codigo}</p>
-              </div>
-              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setFirmaModal(null)}><Icon name="x" size={14}/></button>
-            </div>
-            <div style={{ padding: '0 20px 20px' }}>
-              <p style={{ fontSize: 12, color: 'var(--fg-2)', marginBottom: 10 }}>Dibuja la firma con el ratón o trackpad:</p>
-              <CotFirmaCanvas
-                onSave={guardarFirma}
-                onCancel={() => setFirmaModal(null)}
-                saving={savingFirma}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {verFirmaModal && (
-        <div className="modal-backdrop" onClick={() => setVerFirmaModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-              <div>
-                <h3 className="card-title">Firma digital</h3>
-                <p className="card-subtitle mono" style={{ fontSize: 11 }}>{verFirmaModal.codigo}</p>
-              </div>
-              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setVerFirmaModal(null)}><Icon name="x" size={14}/></button>
-            </div>
-            <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {verFirmaModal.firma_b64 ? (
-                <>
-                  <img
-                    src={`data:image/png;base64,${verFirmaModal.firma_b64}`}
-                    alt={`Firma ${verFirmaModal.codigo}`}
-                    style={{ width: '100%', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', background: '#fff' }}
-                  />
-                  <a
-                    href={`data:image/png;base64,${verFirmaModal.firma_b64}`}
-                    download={`firma_${verFirmaModal.codigo}.png`}
-                    className="btn btn-ghost btn-sm"
-                    style={{ alignSelf: 'flex-end' }}
-                  >
-                    <Icon name="doc" size={13}/> Descargar PNG
-                  </a>
-                </>
-              ) : (
-                <p style={{ fontSize: 13, color: 'var(--fg-2)' }}>Esta cotización aún no tiene firma registrada.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {complementoModal && (
-        <div className="modal-backdrop" onClick={() => setComplementoModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-              <div>
-                <h3 className="card-title">Complemento de pago</h3>
-                <p className="card-subtitle mono" style={{ fontSize: 11 }}>
-                  {complementoModal.codigo_cotizacion} · Total {window.fmt.mxn(totalComplemento)} · Pagado {window.fmt.mxn(pagadoComplemento)} · Saldo {window.fmt.mxn(saldoComplemento)}
-                </p>
-              </div>
-              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setComplementoModal(null)}><Icon name="x" size={14}/></button>
-            </div>
-            <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--fg-2)', marginBottom: 8 }}>Complementos registrados</div>
-                {loadingComplementos ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--fg-2)' }}><span className="spinner"/> Cargando...</div>
-                ) : complementos.length === 0 ? (
-                  <div style={{ fontSize: 12, color: 'var(--fg-2)' }}>Sin complementos registrados.</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {complementos.map((c, idx) => (
-                      <div key={c.id || idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 10px', background: 'var(--bg-2)', borderRadius: 'var(--r-md)', border: '1px solid var(--line)', fontSize: 12 }}>
-                        <span className="mono">{c.complemento ?? JSON.stringify(c)}</span>
-                        <span style={{ display: 'flex', gap: 8 }}>
-                          {c.pago != null && <span className="mono" style={{ fontWeight: 600 }}>{window.fmt.mxn(c.pago)}</span>}
-                          {c.fecha && <span style={{ color: 'var(--fg-2)' }}>{window.fmt.date(c.fecha)}</span>}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
-                <div className="field">
-                  <label className="field-label">Nuevo complemento</label>
-                  <input className="input" value={nuevoComplemento} onChange={e => setNuevoComplemento(e.target.value)} placeholder="Ingresa el complemento de pago"/>
-                </div>
-                <div className="field">
-                  <label className="field-label">Pago</label>
-                  <input className="input mono" type="number" min="0" step="0.01" max={saldoComplemento}
-                    value={nuevoPago}
-                    onChange={e => setNuevoPago(e.target.value)}
-                    placeholder="0.00"/>
-                </div>
-              </div>
-              {pagoExcedeTotal && (
-                <div style={{ fontSize: 12, color: 'var(--danger)' }}>
-                  El pago no puede superar el saldo pendiente ({window.fmt.mxn(saldoComplemento)}) — total {window.fmt.mxn(totalComplemento)} menos {window.fmt.mxn(pagadoComplemento)} ya registrados.
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button className="btn btn-secondary btn-sm" onClick={() => setComplementoModal(null)}>Cerrar</button>
-                <button className="btn btn-primary btn-sm" disabled={!nuevoComplemento || !nuevoPago || pagoExcedeTotal || savingComplemento} onClick={guardarComplemento}>
-                  {savingComplemento ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Agregar</>}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
 
       {registroCot && (
@@ -1227,21 +805,12 @@ function PageCotizaciones({ user }) {
                         <li key={`${index}-${item.nombre_producto}`}
                           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, padding: '2px 0' }}>
                           {item.nombre_producto}
-                          {/* La factura es de toda la cotización: cada botón abre el mismo modal. */}
-                          {!!c.vendido && (
-                            <button type="button" className="btn btn-ghost btn-sm"
-                              title={c.relacion_factura ? `Factura ${c.relacion_factura}: editar relación` : 'Relacionar factura'}
-                              onClick={() => abrirRelacion(c)}>
-                              {c.relacion_factura ? (
-                                <>
-                                  <span className="badge badge-success"><span className="badge-dot"/>Facturada</span>
-                                  <span className="mono">{String(c.relacion_factura).slice(0, 8)}…</span>
-                                  <Icon name="edit" size={12}/>
-                                </>
-                              ) : (
-                                <><Icon name="doc" size={12}/> Relacionar factura</>
-                              )}
-                            </button>
+                          {/* La factura se relaciona en Órdenes de venta; aquí solo se consulta. */}
+                          {!!c.vendido && c.relacion_factura && (
+                            <span title={`Factura ${c.relacion_factura} (se edita en Órdenes de venta)`}>
+                              <span className="badge badge-success"><span className="badge-dot"/>Facturada</span>{' '}
+                              <span className="mono">{String(c.relacion_factura).slice(0, 8)}…</span>
+                            </span>
                           )}
                         </li>
                       ))}

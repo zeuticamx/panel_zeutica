@@ -139,3 +139,61 @@ test('pagina: texto de rango y si hay más', () => {
   assert.deepEqual(L.pagina({ total: 120, limite: 50, offset: 50 }), { desde: 51, hasta: 100, hayAnterior: true, haySiguiente: true });
   assert.deepEqual(L.pagina({ total: 0, limite: 50, offset: 0 }), { desde: 0, hasta: 0, hayAnterior: false, haySiguiente: false });
 });
+
+test('textoSeguimiento: sin captura = Sin envío; Otros muestra su detalle', () => {
+  assert.deepEqual(L.textoSeguimiento(null), { texto: 'Sin envío', tono: 'muted', valor: null });
+  assert.equal(L.textoSeguimiento({ valor: null }).valor, null);
+  assert.equal(L.textoSeguimiento({ valor: 'ENTREGADO' }).texto, 'Entregado');
+  assert.equal(L.textoSeguimiento({ valor: 'EN_TRANSITO' }).tono, 'info');
+  assert.equal(L.textoSeguimiento({ valor: 'OTROS', detalle: ' Recoge mañana ' }).texto, 'Otros: Recoge mañana');
+  assert.equal(L.textoSeguimiento({ valor: 'OTROS', detalle: '' }).texto, 'Otros');
+});
+
+test('validarSeguimiento: Otros exige detalle de máximo 255; valor fuera del catálogo se rechaza', () => {
+  assert.equal(L.validarSeguimiento('ENTREGADO', ''), '');
+  assert.notEqual(L.validarSeguimiento('OTROS', '   '), '');
+  assert.notEqual(L.validarSeguimiento('OTROS', 'x'.repeat(256)), '');
+  assert.equal(L.validarSeguimiento('OTROS', 'x'.repeat(255)), '');
+  assert.notEqual(L.validarSeguimiento('LLAMAR', ''), '');
+  assert.deepEqual(L.SEGUIMIENTOS.map(s => s.id), ['SIN_ENVIO', 'POR_DESPACHAR', 'EN_TRANSITO', 'ENTREGADO', 'OTROS']);
+});
+
+test('armarSeguimiento: sin cambios = null; manda la versión leída; el detalle solo con Otros', () => {
+  const orig = { valor: 'POR_DESPACHAR', detalle: null, version: 3 };
+  assert.equal(L.armarSeguimiento(orig, 'POR_DESPACHAR', 'basura'), null);
+  assert.deepEqual(L.armarSeguimiento(orig, 'ENTREGADO', 'basura'), { valor: 'ENTREGADO', version: 3 });
+  assert.deepEqual(L.armarSeguimiento(orig, 'OTROS', ' a '), { valor: 'OTROS', detalle: 'a', version: 3 });
+  // Orden sin captura: elegir «Sin envío» sí se guarda (queda explícito, igual que en el backend).
+  assert.deepEqual(L.armarSeguimiento({ valor: null, version: 1 }, 'SIN_ENVIO', ''), { valor: 'SIN_ENVIO', version: 1 });
+  assert.equal(L.armarSeguimiento({ valor: 'OTROS', detalle: 'a', version: 2 }, 'OTROS', 'a'), null);
+  assert.deepEqual(L.armarSeguimiento({ valor: 'OTROS', detalle: 'a', version: 2 }, 'OTROS', 'b'), { valor: 'OTROS', detalle: 'b', version: 2 });
+});
+
+// ===== Relación de factura desde la orden =====
+test('validarFactura: avisa de longitud y de fecha; sin factura no valida', () => {
+  assert.equal(L.validarFactura({ factura: '' , fecha_pago: 'mañana' }), '');
+  assert.equal(L.validarFactura({ factura: 'F-1', fecha_pago: '2026-05-04' }), '');
+  assert.match(L.validarFactura({ factura: 'x'.repeat(101) }), /100/);
+  assert.match(L.validarFactura({ factura: 'F-1', fecha_pago: '04/05/2026' }), /AAAA-MM-DD/);
+});
+
+test('armarFactura: sin cambios = null; cambio manda el cuerpo; vaciar quita', () => {
+  const o = { factura: 'F-1', forma_pago: '01 - Efectivo', fecha_pago: '2026-05-04' };
+  assert.equal(L.armarFactura(o, { ...o }), null);
+  assert.equal(L.armarFactura(o, { ...o, factura: ' F-1 ' }), null);
+  assert.deepEqual(L.armarFactura(o, { ...o, forma_pago: '' }), { factura: 'F-1', metodo_pago: null, fecha_pago: '2026-05-04' });
+  assert.deepEqual(L.armarFactura({}, { factura: ' F-9 ', forma_pago: '03 - SPEI', fecha_pago: '' }),
+    { factura: 'F-9', metodo_pago: '03 - SPEI', fecha_pago: null });
+  assert.deepEqual(L.armarFactura(o, { factura: '  ' }), { factura: null });
+  assert.equal(L.armarFactura({}, { factura: '', forma_pago: '03 - SPEI' }), null);
+});
+
+test('puedeRelacionarFactura y puedeFirmarOComplemento solo anticipan', () => {
+  const activa = { estado: 'activa', cotizacion: { codigo: 'ZTC-1', cancelada: false } };
+  assert.equal(L.puedeRelacionarFactura(activa, 'ventas').ok, true);
+  assert.equal(L.puedeRelacionarFactura(activa, 'developer').ok, false);
+  assert.equal(L.puedeRelacionarFactura({ estado: 'cancelada' }, 'ventas').ok, false);
+  assert.equal(L.puedeFirmarOComplemento(activa, 'ventas').ok, true);
+  assert.equal(L.puedeFirmarOComplemento({ estado: 'activa', cotizacion: null }, 'ventas').ok, false);
+  assert.equal(L.puedeFirmarOComplemento({ estado: 'activa', cotizacion: { codigo: 'Z', cancelada: true } }, 'ventas').ok, false);
+});
