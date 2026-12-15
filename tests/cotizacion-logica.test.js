@@ -70,10 +70,22 @@ test('items con descuento aplicado y redondeo a 2 decimales', () => {
   });
   assert.deepEqual(p.items, [{
     sku: 'A1', nombre_producto: 'Martillo', cantidad: 3, precio_unitario: 30, total_linea: 89.99,
+    lista_precio: null,
   }]);
   assert.equal(p.subtotal, 89.99);
   assert.equal(p.descuento_porcentaje, 10);
   assert.equal(p.descuento_monto, 10);
+});
+
+test('manda la lista de precios de cada línea para que el duplicado recotice con ella', () => {
+  const p = logica.armarPayloadCotizacion({
+    ...base,
+    items: [
+      { sku: 'A1', nombre: 'Martillo', cantidad: 1, precio: 100, lista: 'precio_2' },
+      { sku: 'B2', nombre: 'Pinzas', cantidad: 1, precio: 50 },
+    ],
+  });
+  assert.deepEqual(p.items.map(i => i.lista_precio), ['precio_2', null]);
 });
 
 test('totales redondeados y comentario vacío por defecto', () => {

@@ -218,6 +218,43 @@ function OvVerFirmaModal({ folio, codigo, onClose }) {
   );
 }
 
+// Cancelar la venta de la orden (solo gerencia, definitiva). El motivo es opcional.
+function OvCancelarVentaModal({ folio, guiasActivas, onClose, onConfirmar, cancelando }) {
+  const L = window.ordenesVenta;
+  const [motivo, setMotivo] = ov_uS('');
+  ovEscape(() => { if (!cancelando) onClose(); });
+  const error = L.validarMotivoCancelacion(motivo);
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!cancelando) onClose(); }}>
+      <div className="modal ov-modal" role="dialog" aria-modal="true" aria-label="Cancelar venta" onClick={e => e.stopPropagation()}>
+        <div className="ov-modal-cab">
+          <h3 className="ov-modal-titulo">Cancelar la venta · {folio}</h3>
+          <button className="btn btn-ghost btn-icon" disabled={cancelando} onClick={onClose} aria-label="Cerrar"><Icon name="x" size={14}/></button>
+        </div>
+        <div className="ov-modal-cuerpo">
+          <p style={{ fontSize: 13, marginBottom: 8 }}>
+            Esto es <b>definitivo</b>: regresa las piezas a bodega (y a la tarjeta Oficina), borra la comisión de la venta y
+            saca la orden de los pendientes. La cotización de origen sigue vendida (gerencia puede reabrirla).
+          </p>
+          {guiasActivas > 0 && <div className="crm-error" style={{ marginBottom: 8 }}>
+            Tiene {guiasActivas} guía(s) de Skydropx activas: cancelar la venta no las cancela.</div>}
+          <label className="ov-etiqueta" htmlFor="ov-motivo-cancel">Motivo (opcional)</label>
+          <textarea id="ov-motivo-cancel" className="input" rows={3} maxLength={L.MOTIVO_CANCELACION_MAX + 50} value={motivo}
+            disabled={cancelando} onChange={e => setMotivo(e.target.value)} style={{ width: '100%' }}/>
+          {error && <div className="crm-error">{error}</div>}
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+            <button className="btn btn-secondary btn-sm" disabled={cancelando} onClick={onClose}>Volver</button>
+            <button className="btn btn-danger btn-sm" disabled={cancelando || !!error}
+              onClick={() => onConfirmar(L.armarCancelacion(motivo))}>
+              {cancelando ? 'Cancelando...' : 'Cancelar venta'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Complemento de pago (antes en Cotizaciones): se mide contra el total de la cotización de origen.
 function OvComplementoModal({ codigo, total, usuario, onClose }) {
   const toast = window.useToast();
@@ -313,6 +350,8 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   const [firmando, setFirmando] = ov_uS(false);
   const [viendoFirma, setViendoFirma] = ov_uS(false);
   const [complemento, setComplemento] = ov_uS(false);
+  const [cancelandoVenta, setCancelandoVenta] = ov_uS(false);
+  const [cancelEnCurso, setCancelEnCurso] = ov_uS(false);
   const reqRef = ov_uR(0);
 
   const cargar = ov_uC(async () => {
@@ -400,6 +439,30 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
     else marcar(cual, true);
   };
 
+  const cancelarVenta = async (cuerpo) => {
+    setCancelEnCurso(true);
+    const r = await window.api.ordenCancelarVenta(folio, cuerpo);
+    setCancelEnCurso(false);
+    if (r.status === 0) {
+      // Sin respuesta: pudo haberse cancelado; se relee en vez de reintentar a ciegas.
+      toast.warn('Sin respuesta del servidor', 'Verifica el estado de la orden antes de reintentar');
+      setCancelandoVenta(false); cargar(); onCambio(null);
+      return;
+    }
+    if (r.ok) {
+      setCancelandoVenta(false);
+      setDet(r.data);
+      onCambio(r.data);
+      toast.success('Venta cancelada', folio);
+      (r.data.avisos || []).forEach(a => toast.warn('Aviso', a));
+      return;
+    }
+    if (r.status === 404 || r.status === 409) {
+      setCancelandoVenta(false);
+      toast.warn('La orden cambió', r.detalle || r.error); cargar(); onCambio(null);
+    } else toast.error('No se pudo cancelar la venta', r.detalle || r.error);
+  };
+
   const copiar = async (guia) => {
     try { await navigator.clipboard.writeText(String(guia)); toast.success('Guía copiada', String(guia)); }
     catch { toast.error('No se pudo copiar', 'Selecciona el número y cópialo a mano'); }
@@ -426,6 +489,8 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   const segCuerpo = L.armarSeguimiento(segGuardado, segValor, segDetalle);
   const pRel = L.puedeRelacionarFactura(orden, nivel);
   const pFirma = L.puedeFirmarOComplemento(orden, nivel);
+  const pCancelar = L.puedeCancelarVenta(orden, nivel);
+  const guiasActivas = (det.guias || []).filter(g => !['canceled', 'cancelled'].includes(String(g.estatus || '').toLowerCase())).length;
   const facError = L.validarFactura(facForm);
   const facCuerpo = L.armarFactura(facOriginal, facForm);
   const conCot = !!(det.cotizacion && det.cotizacion.codigo);
@@ -434,6 +499,8 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   return (
     <div className="ov-detalle">
       {ConfirmModal}
+      {cancelandoVenta && <OvCancelarVentaModal folio={folio} guiasActivas={guiasActivas} cancelando={cancelEnCurso}
+        onClose={() => setCancelandoVenta(false)} onConfirmar={cancelarVenta}/>}
       {rastreando && <OvRastreoModal guia={rastreando} onClose={() => setRastreando(null)}/>}
       {firmando && conCot && <OvFirmaModal codigo={det.cotizacion.codigo} usuario={user} onClose={() => setFirmando(false)} onGuardada={cargar}/>}
       {viendoFirma && conCot && <OvVerFirmaModal folio={folio} codigo={det.cotizacion.codigo} onClose={() => setViendoFirma(false)}/>}
@@ -540,6 +607,16 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
             )}
           </div>
           {orden.estado === 'cancelada' && <div className="td-muted">Orden cancelada: las marcas no se pueden cambiar.</div>}
+          {orden.estado === 'cancelada' && det.cancelacion && (
+            <div className="td-muted">Venta cancelada por {det.cancelacion.por || '—'} el {L.fecha(det.cancelacion.fecha)}
+              {det.cancelacion.motivo ? ` · Motivo: ${det.cancelacion.motivo}` : ''}</div>
+          )}
+          {nivel === 'gerencia' && orden.estado === 'activa' && (
+            <div className="ov-marcas">
+              <button className="btn btn-danger btn-sm" disabled={ocupado || !pCancelar.ok} title={pCancelar.motivo}
+                onClick={() => setCancelandoVenta(true)}>Cancelar venta</button>
+            </div>
+          )}
         </div>
       </div>
 

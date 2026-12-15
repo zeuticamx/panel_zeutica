@@ -228,3 +228,23 @@ test('armarPayloadInteraccion manda cotizacion_codigo solo si hay folio', () => 
   assert.equal('cotizacion_codigo' in crm.armarPayloadInteraccion(f), false);
   assert.equal(crm.armarPayloadInteraccion({ ...f, cotizacion_codigo: ' COT-5 ' }).cotizacion_codigo, 'COT-5');
 });
+
+test('folioCotizacion: folio recortado o vacío si la interacción es general', () => {
+  assert.equal(crm.folioCotizacion({ cotizacion_codigo: ' ZTC-42 ' }), 'ZTC-42');
+  assert.equal(crm.folioCotizacion({ cotizacion_codigo: null }), '');
+  assert.equal(crm.folioCotizacion({}), '');
+  assert.equal(crm.folioCotizacion(null), '');
+});
+
+test('cotizacionesLigables: excluye vendidas y canceladas, deja vencidas y abiertas', () => {
+  const lista = [
+    { codigo_cotizacion: 'ZTC-1', vendido: 0, cancelada: 0 },
+    { codigo_cotizacion: 'ZTC-2', vendido: 1, cancelada: 0 },
+    { codigo_cotizacion: 'ZTC-3', vendido: 0, cancelada: 1 },
+    { codigo_cotizacion: 'ZTC-4', vendido: '0', cancelada: '0', fecha_vencimiento: '2020-01-01' },
+    null,
+  ];
+  assert.deepEqual(crm.cotizacionesLigables(lista).map(c => c.codigo_cotizacion), ['ZTC-1', 'ZTC-4']);
+  assert.deepEqual(crm.cotizacionesLigables(null), []);
+  assert.deepEqual(crm.cotizacionesLigables(undefined), []);
+});

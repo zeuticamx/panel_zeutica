@@ -48,6 +48,9 @@
         cantidad: i.cantidad,
         precio_unitario: r2(i.precio * factor),
         total_linea: r2(i.cantidad * i.precio * factor),
+        // Lista de precios con la que se cotizó: el duplicado recotiza con esa misma lista.
+        // Sin ella (cotizaciones viejas) el backend usa Precio A.
+        lista_precio: i.lista || null,
       })),
     };
   }

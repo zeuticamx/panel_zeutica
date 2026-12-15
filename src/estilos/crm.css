@@ -55,6 +55,15 @@ button.crm-resultado:hover { background: var(--bg-3); color: var(--fg-0); }
 .crm-chip:hover { color: var(--fg-0); border-color: var(--fg-3); }
 .crm-chip.active { background: var(--brand-bg); border-color: var(--brand); color: var(--fg-0); }
 
+/* Folio de cotización al que da seguimiento una interacción */
+.crm-folio {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--fg-1);
+  font-size: 11px; white-space: nowrap; flex-shrink: 0;
+}
+.crm-folio-link { cursor: pointer; transition: all var(--dur-fast) var(--ease); }
+.crm-folio-link:hover { color: var(--fg-0); border-color: var(--brand); background: var(--brand-bg); }
+
 /* Acciones rápidas 📞 💬 ✉️ 🤝 */
 .crm-quick { display: inline-flex; gap: 2px; }
 .crm-quick-btn {

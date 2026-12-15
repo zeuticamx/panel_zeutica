@@ -17,13 +17,33 @@ function CrmEtapaBadge({ etapa }) {
   );
 }
 
+// Navega a Cotizaciones con el folio buscado (mismo mecanismo que «Ver cotización» de Órdenes de venta).
+function crmIrACotizacion(codigo) {
+  try { sessionStorage.setItem('zeutica-buscar-cotizacion', codigo); } catch {}
+  window.dispatchEvent(new CustomEvent('zeutica-navegar', { detail: { pagina: 'cotizaciones' } }));
+}
+
+// Folio de la cotización a la que da seguimiento una interacción. Sin folio no pinta nada.
+// Con `onClick` es un botón que abre esa cotización; sin él, una insignia de solo lectura.
+function CrmFolioCotizacion({ folio, onClick }) {
+  const codigo = String(folio ?? '').trim();
+  if (!codigo) return null;
+  if (!onClick) return <span className="crm-folio mono" title={`Cotización ${codigo}`}>{codigo}</span>;
+  return (
+    <button type="button" className="crm-folio crm-folio-link mono" title={`Ver cotización ${codigo}`}
+      onClick={e => { e.stopPropagation(); onClick(codigo); }}>
+      {codigo}
+    </button>
+  );
+}
+
 // Botones 📞 💬 ✉️ 🤝: cada uno abre el registro con ese tipo preseleccionado.
 function CrmAccionesRapidas({ cliente, onRegistrar }) {
   return (
     <div className="crm-quick">
       {window.crmLogica.TIPOS.map(t => (
         <button key={t.key} className="crm-quick-btn" title={`Registrar ${t.label.toLowerCase()}`}
-          onClick={(e) => { e.stopPropagation(); onRegistrar(cliente, t.key); }}>
+          onClick={(e) => { e.stopPropagation(); onRegistrar(cliente, t.key, cliente?.cotizacion_codigo); }}>
           {t.emoji}
         </button>
       ))}
@@ -64,7 +84,8 @@ function CrmChips({ opciones, valor, onChange, permitirVacio = true }) {
 // `cotizacion` (opcional) = { codigo, empresa }: la interacción da seguimiento a esa cotización
 // (se manda como cotizacion_codigo). Si no viene con cliente precargado se elige uno y, si su nombre
 // difiere del de la cotización, se pide confirmación (el backend la liga y no compara nombres).
-function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizacion, onClose, onSaved }) {
+// `folioInicial` (opcional) hereda el folio de una fila de seguimiento, sin confirmación de nombre.
+function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizacion, folioInicial, onClose, onSaved }) {
   const L = window.crmLogica;
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
@@ -78,6 +99,10 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
   const [saving, setSaving] = crr_uS(false);
   const [confirmado, setConfirmado] = crr_uS(false);
   const [error, setError] = crr_uS('');
+  const [cotsTodas, setCotsTodas] = crr_uS(null);   // null = cargando; [] = el cliente no tiene cotizaciones
+  const [cotsError, setCotsError] = crr_uS('');
+  const [cotsIntento, setCotsIntento] = crr_uS(0);
+  const [folio, setFolio] = crr_uS(cotizacion?.codigo || folioInicial || '');
   const [form, setForm] = crr_uS({
     tipo: tipoInicial || '', resultado: '', notas: '', proxima_accion: '', proxima_fecha: '',
     etapa: '', etapa_original: '', motivo_perdida: '',
@@ -107,6 +132,21 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
     return () => { vivo = false; };
   }, [cliente?.id]);
 
+  // Cotizaciones del cliente a las que se puede ligar la interacción (si no viene ya con folio).
+  // El backend manda: aquí solo se anticipa y se evita mandar un folio que ya no aplica.
+  crr_uE(() => {
+    setFolio(cotizacion?.codigo || folioInicial || '');
+    setCotsTodas(null); setCotsError('');
+    if (!cliente?.id || cotizacion) return;
+    let vivo = true;
+    window.api.cotizacionesPorCliente(cliente.id).then(r => {
+      if (!vivo) return;
+      if (r.ok) setCotsTodas(Array.isArray(r.data?.cotizaciones) ? r.data.cotizaciones : []);
+      else { setCotsTodas([]); setCotsError(r.error || 'No se pudieron cargar las cotizaciones'); }
+    });
+    return () => { vivo = false; };
+  }, [cliente?.id, cotizacion?.codigo, folioInicial, cotsIntento]);
+
   // Búsqueda con espera de 250 ms para no pedir por cada tecla.
   crr_uE(() => {
     if (cliente) return;
@@ -128,9 +168,23 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
 
   const puedeGuardar = cliente && form.tipo && !saving && !fichaError;
 
+  // Opciones del selector: las cotizaciones ligables (ni vendidas ni canceladas) más el folio
+  // heredado, que se muestra aunque ya no esté abierta para no perder el contexto; si de verdad
+  // ya no aplica, el backend responde 409 con el motivo.
+  const opcionesCot = (() => {
+    const lista = L.cotizacionesLigables(cotsTodas).map(c => ({ codigo: c.codigo_cotizacion, total: c.total, estado: '' }));
+    if (folio && !lista.some(o => o.codigo === folio)) {
+      const c = (cotsTodas || []).find(x => x.codigo_cotizacion === folio);
+      const estado = c ? (window.cotizacionesCliente?.estadoDe(c, hoy) || '') : '';
+      lista.unshift({ codigo: folio, total: c?.total, estado });
+    }
+    return lista;
+  })();
+
   const guardar = async () => {
     if (!puedeGuardar) return;
-    const datos = { ...form, cliente_id: cliente.id, cotizacion_codigo: cotizacion?.codigo };
+    const codigoFolio = cotizacion?.codigo || folio;
+    const datos = { ...form, cliente_id: cliente.id, cotizacion_codigo: codigoFolio };
     const invalido = L.validarInteraccion(datos, hoy);
     if (invalido) { setError(invalido); return; }
     // Cotización sin cliente conocido: se liga al elegido; si el nombre difiere, se confirma antes.
@@ -143,7 +197,7 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
     const r = await window.api.crmRegistrarInteraccion(L.armarPayloadInteraccion(datos));
     setSaving(false);
     if (r.ok) {
-      toast.success('Interacción registrada', `${L.etiquetaTipo(form.tipo)} · ${cliente.nombre}`);
+      toast.success('Interacción registrada', `${L.etiquetaTipo(form.tipo)} · ${cliente.nombre}${codigoFolio ? ` · ${codigoFolio}` : ''}`);
       onSaved?.(r.data);
       onClose();
     } else {
@@ -232,8 +286,35 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
                   <span>{L.tipo(i.tipo)?.emoji}</span>
                   <span className="td-muted mono">{window.fmt.date(i.fecha)}</span>
                   <span className="truncate">{L.etiquetaResultado(i.resultado)}{i.resultado && i.notas ? ' — ' : ''}{i.notas}</span>
+                  <CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={crmIrACotizacion}/>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Cotización (solo si no viene ya ligada desde Cotizaciones o un seguimiento con folio) */}
+          {cliente && !cotizacion && (
+            <div className="field">
+              <label className="field-label">Cotización <span className="td-muted">(opcional)</span></label>
+              {cotsError ? (
+                <div className="crm-error" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <span style={{ flex: 1 }}>{cotsError}</span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCotsIntento(n => n + 1)}>Reintentar</button>
+                </div>
+              ) : cotsTodas === null ? (
+                <div className="td-muted" style={{ fontSize: 12 }}><span className="spinner"/> Cargando cotizaciones…</div>
+              ) : opcionesCot.length === 0 ? (
+                <div className="td-muted" style={{ fontSize: 12 }}>Este cliente no tiene cotizaciones abiertas.</div>
+              ) : (
+                <select className="select" value={folio} disabled={saving} onChange={e => setFolio(e.target.value)}>
+                  <option value="">Sin cotización · seguimiento general del cliente</option>
+                  {opcionesCot.map(c => (
+                    <option key={c.codigo} value={c.codigo}>
+                      {c.codigo}{Number.isFinite(Number(c.total)) && c.total !== null ? ` · ${window.fmt.mxn(Number(c.total))}` : ''}{c.estado && c.estado !== 'abierta' ? ` · ${window.cotizacionesCliente?.etiquetaEstado(c.estado) || c.estado}` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
 
@@ -568,6 +649,7 @@ function CrmFichaModal({ clienteId, onClose, onRegistrar, onChanged }) {
                           <div className="crm-timeline-head">
                             <b>{L.etiquetaTipo(i.tipo)}</b>
                             {i.resultado && <span className="badge">{L.etiquetaResultado(i.resultado)}</span>}
+                            <CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={crmIrACotizacion}/>
                             <span className="td-muted">{window.fmt.datetime(i.fecha)} · {i.vendedor}</span>
                           </div>
                           {i.notas && <div className="crm-timeline-notas">{i.notas}</div>}
@@ -611,5 +693,7 @@ window.CrmRegistroModal = CrmRegistroModal;
 window.CrmFichaModal = CrmFichaModal;
 window.CrmEtapaBadge = CrmEtapaBadge;
 window.CrmAccionesRapidas = CrmAccionesRapidas;
+window.CrmFolioCotizacion = CrmFolioCotizacion;
+window.crmIrACotizacion = crmIrACotizacion;
 window.CrmChips = CrmChips;
 window.crmEsGerencia = crmEsGerencia;

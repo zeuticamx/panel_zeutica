@@ -195,6 +195,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
           inicio: new Date(+m[0], +m[1] - 1, +m[2], 9, 0), fin: null,
           todo_dia: true, estado: 'pendiente',
           version: s.version, editado_por: s.editado_por, fecha_editado: s.fecha_editado,
+          cotizacion_codigo: s.cotizacion_codigo,
         };
       }) : [];
     return [...evs, ...segs].sort((a, b) => a.inicio - b.inicio);
@@ -344,7 +345,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
   const pill = (it) => (
     <div key={it.kind === 'evento' ? `e${it.id}` : it.id}
       className={clasePildora(it)}
-      title={`${it.titulo}${it.cliente ? ` — ${it.cliente}` : ' (interna)'}`}
+      title={`${it.titulo}${it.cliente ? ` — ${it.cliente}` : ' (interna)'}${it.cotizacion_codigo ? ` · ${it.cotizacion_codigo}` : ''}`}
       draggable={it.estado === 'pendiente'}
       onDragStart={it.estado === 'pendiente' ? (e => arrastrar(e, it)) : undefined}
       onDragEnd={() => setSobre(null)}
@@ -429,6 +430,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
                   <div className="td-muted cal-row-sub">
                     {it.todo_dia ? 'Todo el día' : `${horaCorta(it.inicio)}${it.fin ? ` – ${horaCorta(it.fin)}` : ''}`}
                     {it.cliente ? ` · ${it.cliente}` : ''} · {it.vendedor}{it.estado !== 'pendiente' ? ` · ${it.estado}` : ''}
+                    <window.CrmFolioCotizacion folio={it.cotizacion_codigo} onClick={window.crmIrACotizacion}/>
                   </div>
                 </div>
                 <div className="cal-row-acciones" onClick={e => e.stopPropagation()}>

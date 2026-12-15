@@ -197,3 +197,22 @@ test('puedeRelacionarFactura y puedeFirmarOComplemento solo anticipan', () => {
   assert.equal(L.puedeFirmarOComplemento({ estado: 'activa', cotizacion: null }, 'ventas').ok, false);
   assert.equal(L.puedeFirmarOComplemento({ estado: 'activa', cotizacion: { codigo: 'Z', cancelada: true } }, 'ventas').ok, false);
 });
+
+// ===== Cancelar la venta (solo gerencia) =====
+test('puedeCancelarVenta: solo gerencia, orden activa y sin factura (solo anticipa)', () => {
+  const activa = { estado: 'activa', factura: { folio: null } };
+  assert.equal(L.puedeCancelarVenta(activa, 'gerencia').ok, true);
+  assert.equal(L.puedeCancelarVenta(activa, 'ventas').ok, false);
+  assert.equal(L.puedeCancelarVenta(activa, 'developer').ok, false);
+  assert.equal(L.puedeCancelarVenta({ estado: 'cancelada' }, 'gerencia').ok, false);
+  assert.match(L.puedeCancelarVenta({ estado: 'activa', factura: { folio: 'F-1' } }, 'gerencia').motivo, /factura/);
+  assert.equal(L.puedeCancelarVenta(null, 'gerencia').ok, false);
+});
+
+test('armarCancelacion y validarMotivoCancelacion', () => {
+  assert.deepEqual(L.armarCancelacion('  error  '), { motivo: 'error' });
+  assert.deepEqual(L.armarCancelacion('   '), { motivo: null });
+  assert.deepEqual(L.armarCancelacion(undefined), { motivo: null });
+  assert.equal(L.validarMotivoCancelacion('x'.repeat(500)), '');
+  assert.match(L.validarMotivoCancelacion('x'.repeat(501)), /500/);
+});

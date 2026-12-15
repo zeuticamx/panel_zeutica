@@ -138,21 +138,24 @@ function TarjetaPendiente({ p, habilitada, motivoBloqueo, acting, onAtender, sol
       className="card"
       title={motivoBloqueo || undefined}
       style={{
-        padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12,
+        padding: '14px 16px', display: 'flex', alignItems: 'flex-start', gap: 12,
         opacity: habilitada ? 1 : 0.55,
       }}
     >
       <span className={`badge badge-${apPrioTone(p.prioridad)}`} style={{ fontSize: 11, flexShrink: 0 }}>
         <span className="badge-dot"/> {p.prioridad || '—'}
       </span>
+      {/* La cola se lee completa: la actividad y las observaciones envuelven en vez de recortarse con «…».
+          También se muestra el registro: dentro de cada prioridad va primero la que llegó antes. */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
           {p.actividad}
         </div>
         <div style={{ fontSize: 12, color: 'var(--fg-2)', marginTop: 2, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {p.fechaPromesa && <span>Promesa: {window.fmt.date(p.fechaPromesa)}</span>}
+          {p.fecha && <span>Registrado: {window.fmt.date(p.fecha)}</span>}
           {p.observaciones && (
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }}>
+            <span style={{ overflowWrap: 'anywhere', maxWidth: '100%' }}>
               {p.observaciones}
             </span>
           )}
@@ -457,6 +460,7 @@ function PageAccionesPendientes({ user }) {
                 <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
                   {label} <span className="td-muted" style={{ fontWeight: 400 }}>({tareas.length})</span>
                 </h3>
+                <span className="td-muted" style={{ fontSize: 12 }}>· primero lo que llegó antes</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {tareas.map((p) => (

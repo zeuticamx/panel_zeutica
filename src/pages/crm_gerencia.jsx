@@ -263,7 +263,11 @@ function PageCrmGerencia() {
                 <tr key={i.id}>
                   <td className="mono td-muted" style={{ whiteSpace: 'nowrap' }}>{window.fmt.datetime(i.fecha)}</td>
                   <td>{i.vendedor}</td>
-                  <td style={{ cursor: 'pointer', fontWeight: 500 }} onClick={() => setFichaId(i.cliente_id)}>{i.cliente}</td>
+                  <td style={{ cursor: 'pointer', fontWeight: 500 }} onClick={() => setFichaId(i.cliente_id)}>
+                    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {i.cliente}<window.CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={window.crmIrACotizacion}/>
+                    </span>
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>{L.tipo(i.tipo)?.emoji} {L.etiquetaTipo(i.tipo)}</td>
                   <td className="td-muted">{L.etiquetaResultado(i.resultado) || '—'}</td>
                   <td className="td-muted crm-notas-celda">{i.notas || '—'}</td>

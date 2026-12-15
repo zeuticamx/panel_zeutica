@@ -569,6 +569,12 @@ const api = {
   async reactivarCotizacion(codigo) {
     return tryFetch(`/zeutica/cotizaciones/${encodeURIComponent(codigo)}/reactivar`, { method: 'POST' });
   },
+  // Duplicar recotizando con el precio vigente. simular=true no escribe nada y devuelve el plan
+  // (precios anteriores/nuevos, omitidas y totales); simular=false crea la copia y su PDF.
+  async duplicarCotizacion(codigo, simular = true) {
+    const q = simular ? '?simular=true' : '?simular=false';
+    return tryFetch(`/zeutica/cotizaciones/${encodeURIComponent(codigo)}/duplicar${q}`, { method: 'POST' });
+  },
   // Reabrir una vendida (solo gerencia; 404 no existe, 409 cancelada/no vendida/con orden activa).
   async reabrirCotizacion(codigo, motivo) {
     return tryFetch(`/zeutica/cotizaciones/${encodeURIComponent(codigo)}/reabrir`, {
@@ -1245,6 +1251,12 @@ const api = {
     if (version !== undefined && version !== null) cuerpo.version = version;
     return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/seguimiento`, {
       method: 'PATCH', body: JSON.stringify(cuerpo),
+    });
+  },
+  // Cancela la venta de la orden (solo gerencia, definitiva): repone stock y Oficina, borra la comisión.
+  async ordenCancelarVenta(folio, cuerpo) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/cancelar`, {
+      method: 'POST', body: JSON.stringify(cuerpo || {}),
     });
   },
   async skydropxRastreo(trackingNumber, carrierName) {

@@ -245,6 +245,18 @@
     return p;
   }
 
+  // Folio de la cotización a la que da seguimiento la interacción ('' si es general del cliente).
+  function folioCotizacion(item) {
+    return String(item?.cotizacion_codigo ?? '').trim();
+  }
+
+  // Cotizaciones a las que se puede ligar una interacción nueva: ni vendidas ni canceladas
+  // (espejo de lo que acepta el backend; una vencida sí se puede seguir).
+  function cotizacionesLigables(lista) {
+    return (Array.isArray(lista) ? lista : []).filter(c => !!c &&
+      !(Number(c.cancelada) || 0) && !(Number(c.vendido) || 0));
+  }
+
   // Comparación de nombres sin acentos, mayúsculas ni espacios repetidos (confirmación al ligar cotización).
   const normNombre = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
   const nombresIguales = (a, b) => !!normNombre(a) && normNombre(a) === normNombre(b);
@@ -358,7 +370,8 @@
     etapa, tipo, tipoEvento, etiquetaEtapa, etiquetaTipo, etiquetaTipoEvento, etiquetaResultado,
     fechaISO, hoyISO, sumarDias, rangoPreset, textoAtraso,
     validarInteraccion, armarPayloadInteraccion, validarEvento, armarPayloadEvento,
-    nombresIguales, puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,
+    nombresIguales, folioCotizacion, cotizacionesLigables,
+    puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,
     validarSeguimientoEdicion, armarPayloadSeguimientoEdicion,
     aInputLocal, aLas9, claveDia, mismoDia, lunesSemana, diasGrillaMes, diasSemana,
     rangoVista, moverAncla, tituloRango,

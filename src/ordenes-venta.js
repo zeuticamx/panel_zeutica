@@ -211,6 +211,28 @@
     return { ok: true, motivo: '' };
   }
 
+  // Cancelar la venta: solo gerencia, definitiva. Solo anticipa: manda el backend (403, 404, 409).
+  const MOTIVO_CANCELACION_MAX = 500;
+  function puedeCancelarVenta(orden, nivel) {
+    if (nivel !== 'gerencia') return { ok: false, motivo: 'Solo gerencia puede cancelar ventas' };
+    if (!orden || orden.estado !== 'activa') return { ok: false, motivo: 'La orden ya está cancelada' };
+    if (orden.factura && String(orden.factura.folio || '').trim()) {
+      return { ok: false, motivo: 'La venta tiene factura relacionada; quítala antes de cancelar' };
+    }
+    return { ok: true, motivo: '' };
+  }
+
+  // Cuerpo del POST /cancelar: motivo recortado, o null si vacío.
+  function armarCancelacion(motivo) {
+    const t = String(motivo == null ? '' : motivo).trim();
+    return { motivo: t || null };
+  }
+
+  function validarMotivoCancelacion(motivo) {
+    const t = String(motivo == null ? '' : motivo).trim();
+    return t.length > MOTIVO_CANCELACION_MAX ? `El motivo admite máximo ${MOTIVO_CANCELACION_MAX} caracteres` : '';
+  }
+
   function accionesGuia(g) {
     const guia = String(g?.tracking_number || '').trim();
     const carrier = String(g?.carrier || '').trim();
@@ -252,6 +274,7 @@
     textoFactura, textoPago, tonoEstatus, textoEnvio, textoCotizacion,
     SEGUIMIENTOS, SEGUIMIENTO_OTROS_MAX, textoSeguimiento, validarSeguimiento, armarSeguimiento,
     FACTURA_MAX, validarFactura, armarFactura, puedeRelacionarFactura, puedeFirmarOComplemento,
+    MOTIVO_CANCELACION_MAX, puedeCancelarVenta, armarCancelacion, validarMotivoCancelacion,
     puedeMarcar, accionesGuia, mensajeRastreo, eventosRastreo,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = mod;

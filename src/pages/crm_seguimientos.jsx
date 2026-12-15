@@ -14,12 +14,13 @@ function CrmSeguimientoFila({ s, gerencia, onRegistrar, onFicha, onHecho, onEdit
   const puedeEliminar = L.puedeEliminarActividad(s, window.api.usuario, gerencia);
   const ajeno = L.esAjeno(s, window.api.usuario);
   const editado = L.textoEditado(s);
-  const cliente = { id: s.cliente_id, nombre: s.cliente, telefono: s.telefono, email: s.email };
+  const cliente = { id: s.cliente_id, nombre: s.cliente, telefono: s.telefono, email: s.email, cotizacion_codigo: s.cotizacion_codigo };
   return (
     <div className={`crm-seg ${vencido ? 'crm-seg-vencido' : ''}`}>
       <div className="crm-seg-main" onClick={() => onFicha(s.cliente_id)}>
         <div className="crm-seg-cliente">
           <b className="truncate">{s.cliente || `Cliente #${s.cliente_id}`}</b>
+          <window.CrmFolioCotizacion folio={s.cotizacion_codigo} onClick={window.crmIrACotizacion}/>
           <window.CrmEtapaBadge etapa={s.etapa}/>
           <span className="td-muted">· {s.vendedor}{ajeno ? ' (equipo)' : ''}</span>
         </div>
@@ -97,7 +98,9 @@ function CrmSeguimientoEditarModal({ seg, onClose, onSaved, onGone }) {
     <div className="modal-backdrop" onClick={() => { if (!saving) onClose(); }}>
       <div className="modal crm-modal" onClick={e => e.stopPropagation()}>
         <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-          <h3 className="card-title">Editar seguimiento · {seg.cliente || `Cliente #${seg.cliente_id}`}</h3>
+          <h3 className="card-title">Editar seguimiento · {seg.cliente || `Cliente #${seg.cliente_id}`}
+            {' '}<window.CrmFolioCotizacion folio={seg.cotizacion_codigo}/>
+          </h3>
           <button className="btn btn-ghost btn-icon btn-sm" disabled={saving} onClick={onClose}><Icon name="x" size={14}/></button>
         </div>
         <div className="card-body crm-form">
@@ -343,7 +346,11 @@ function CrmBitacoraPropia({ vendedor, version, onFicha }) {
                 <tr key={i.id}>
                   <td className="mono td-muted" style={{ whiteSpace: 'nowrap' }}>{window.fmt.datetime(i.fecha)}</td>
                   <td className="td-muted">{i.vendedor}</td>
-                  <td style={{ cursor: 'pointer', fontWeight: 500 }} onClick={() => onFicha(i.cliente_id)}>{i.cliente}</td>
+                  <td style={{ cursor: 'pointer', fontWeight: 500 }} onClick={() => onFicha(i.cliente_id)}>
+                    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {i.cliente}<window.CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={window.crmIrACotizacion}/>
+                    </span>
+                  </td>
                   <td>{L.tipo(i.tipo)?.emoji} {L.etiquetaTipo(i.tipo)}</td>
                   <td className="td-muted">{L.etiquetaResultado(i.resultado) || '—'}</td>
                   <td className="td-muted crm-notas-celda">{i.notas || '—'}</td>
@@ -416,7 +423,7 @@ function PageCrmSeguimientos() {
   }, [vendedor, qSeg, tiposSeg.join(','), estadosSeg.join(',')]);
   crs_uE(() => { cargar(); }, [cargar, version]);
 
-  const abrirRegistro = (cliente, tipo) => setRegistro({ cliente, tipo });
+  const abrirRegistro = (cliente, tipo, folio) => setRegistro({ cliente, tipo, folio });
   const refrescar = () => setVersion(v => v + 1);
 
   const marcarHecho = async (s) => {
@@ -513,6 +520,7 @@ function PageCrmSeguimientos() {
       )}
       {registro && (
         <window.CrmRegistroModal cliente={registro.cliente} tipo={registro.tipo}
+          folioInicial={registro.folio}
           onClose={() => setRegistro(null)} onSaved={refrescar}/>
       )}
       {editando && (
