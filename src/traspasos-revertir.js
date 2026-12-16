@@ -1,4 +1,4 @@
-// ===== Reversión de traspasos (Traspaso FULL / Clean) =====
+// ===== Reversión de traspasos (Traspaso FULL / FBA / Clean) =====
 // Dual: global en el navegador (window.traspasosRevertir) y CommonJS en tests.
 // Qué se puede revertir lo decide el backend (api_zeutica1/traspaso_reversion_logica.py, plazo de
 // 15 días con el reloj de la BD): aquí solo se traduce etiquetas, se explica por qué no se ofrece
@@ -7,8 +7,10 @@
 (function (root) {
   const ETIQUETAS = {
     BAJA: 'FULL (baja)',
+    FBA: 'Amazon FBA (baja)',
     CLEAN: 'Clean',
     'REV-BAJA': 'Reversión FULL',
+    'REV-FBA': 'Reversión FBA',
     'REV-CLEAN': 'Reversión Clean',
   };
   const MOTIVO_MAX = 500;
@@ -31,10 +33,12 @@
 
   function textoConfirmacion(t) {
     const piezas = Math.abs(Number(t?.cantidad) || 0);
-    const clean = String(t?.almacen ?? '').toUpperCase() === 'CLEAN';
-    return clean
-      ? `¿Revertir el traspaso de ${piezas} uds. de ${t.sku} a Clean? Se restarán de Clean y volverán a bodega.`
-      : `¿Revertir la baja a FULL de ${piezas} uds. de ${t.sku}? Las piezas volverán a bodega.`;
+    const almacen = String(t?.almacen ?? '').toUpperCase();
+    if (almacen === 'CLEAN') {
+      return `¿Revertir el traspaso de ${piezas} uds. de ${t.sku} a Clean? Se restarán de Clean y volverán a bodega.`;
+    }
+    const destino = almacen === 'FBA' ? 'Amazon FBA' : 'FULL';
+    return `¿Revertir la baja a ${destino} de ${piezas} uds. de ${t.sku}? Las piezas volverán a bodega.`;
   }
 
   // Body de POST /traspasos/{id}/revertir: el motivo es opcional.

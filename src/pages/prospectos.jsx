@@ -281,6 +281,7 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                           <b>{s.tipo}</b>
                           {s.resultado && <span className="badge">{s.resultado}</span>}
+                          {s.seguimiento_cerrado ? <span className="badge badge-success">Cerrado</span> : null}
                           <span className="td-muted">{window.fmt.datetime(s.fecha)} · {s.vendedor}</span>
                           {puedeBorrarSeg(s) && (
                             <button className="btn btn-ghost btn-sm" title="Eliminar seguimiento" style={{ marginLeft: 'auto' }}
@@ -290,7 +291,7 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
                           )}
                         </div>
                         {s.notas && <div style={{ marginTop: 4 }}>{s.notas}</div>}
-                        {s.proxima_fecha && <div className="td-muted" style={{ fontSize: 12 }}>⏭ {s.proxima_accion || 'Seguimiento'} — {window.fmt.date(s.proxima_fecha)}</div>}
+                        {s.proxima_fecha && !s.seguimiento_cerrado && <div className="td-muted" style={{ fontSize: 12 }}>⏭ {s.proxima_accion || 'Seguimiento'} — {window.fmt.date(s.proxima_fecha)}</div>}
                       </div>
                     ))}
                   </div>}
@@ -325,7 +326,7 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
   );
 }
 
-function PageProspectos({ embedded, onConverted }) {
+function PageProspectos({ embedded, onConverted, fichaInicialId }) {
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
   const [lista, setLista] = pr_uS([]);
@@ -355,6 +356,10 @@ function PageProspectos({ embedded, onConverted }) {
     const t = setTimeout(cargar, q ? 300 : 0);
     return () => clearTimeout(t);
   }, [q, etapa, verConvertidos]);
+  // Abre la ficha que pide otro tab (p. ej. al hacer clic en un seguimiento del calendario o de Seguimientos).
+  pr_uE(() => {
+    if (fichaInicialId) { setFichaEditar(false); setFichaId(fichaInicialId); }
+  }, [fichaInicialId]);
 
   const guardar = async () => {
     const invalido = window.clienteAlta.validarCliente(form);

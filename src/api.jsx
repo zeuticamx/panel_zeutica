@@ -474,7 +474,7 @@ const api = {
   async registrarTraspasoFba(payload) {
     return tryFetch('/zeutica/traspaso/fba', { method: 'POST', body: JSON.stringify(payload) });
   },
-  // Revierte un traspaso (BAJA/CLEAN) dentro de 15 días; `payload` = { motivo? }. El usuario sale del token.
+  // Revierte un traspaso (BAJA/FBA/CLEAN) dentro de 15 días; `payload` = { motivo? }. El usuario sale del token.
   async revertirTraspaso(id, payload) {
     return tryFetch(`/zeutica/traspasos/${encodeURIComponent(id)}/revertir`, { method: 'POST', body: JSON.stringify(payload || {}) });
   },
@@ -1032,6 +1032,9 @@ const api = {
   },
   async eliminarSeguimientoProspecto(prospectoId, seguimientoId) {
     return tryFetch(`/zeutica/prospectos/${encodeURIComponent(prospectoId)}/seguimientos/${encodeURIComponent(seguimientoId)}`, { method: 'DELETE' });
+  },
+  async editarSeguimientoProspecto(prospectoId, seguimientoId, payload) {
+    return tryFetch(`/zeutica/prospectos/${encodeURIComponent(prospectoId)}/seguimientos/${encodeURIComponent(seguimientoId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   },
   async registrarSeguimientoProspecto(id, payload) {
     return tryFetch(`/zeutica/prospectos/${encodeURIComponent(id)}/seguimientos`, { method: 'POST', body: JSON.stringify(payload) });

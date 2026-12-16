@@ -142,15 +142,147 @@ function CrmSeguimientoEditarModal({ seg, onClose, onSaved, onGone }) {
   );
 }
 
-function CrmSeccionSeguimientos({ titulo, tono, items, vacio, ...rest }) {
+// Fila de seguimiento pendiente de un prospecto (aún no es cliente). Solo el dueño del
+// prospecto o gerencia lo cierran/reprograman/editan (igual que el backend); el clic abre su ficha.
+function CrmSeguimientoProspectoFila({ s, gerencia, onProspecto, onHechoProspecto, onEditarProspecto, ocupado, vencido }) {
+  const L = window.crmLogica;
+  const yo = String(window.api.usuario || '').trim().toLowerCase();
+  const esMio = !!yo && String(s.vendedor || '').trim().toLowerCase() === yo;
+  const puedeEditar = gerencia || esMio;
+  return (
+    <div className={`crm-seg ${vencido ? 'crm-seg-vencido' : ''}`}>
+      <div className="crm-seg-main" onClick={() => onProspecto?.(s.prospecto_id)}>
+        <div className="crm-seg-cliente">
+          <b className="truncate">{s.prospecto || `Prospecto #${s.prospecto_id}`}</b>
+          <span className="badge badge-info">Prospecto</span>
+          <span className="td-muted">· {s.etapa}{s.vendedor ? ` · ${s.vendedor}` : ''}</span>
+        </div>
+        <div className="crm-seg-accion">
+          <span>{L.tipo(s.tipo)?.emoji}</span>
+          <span className="truncate">{s.proxima_accion || 'Dar seguimiento'}{s.notas ? <span className="td-muted"> — {s.notas}</span> : null}</span>
+        </div>
+      </div>
+      <div className={`crm-seg-cuando ${vencido ? 'danger' : ''}`}>
+        {vencido
+          ? L.textoAtraso(s.dias_atraso)
+          : (String(s.proxima_fecha).slice(0, 10) === L.hoyISO() ? 'Vence hoy' : window.fmt.date(s.proxima_fecha))}
+      </div>
+      {puedeEditar && (
+        <>
+          <button className="btn btn-ghost btn-sm" title="Marcar como hecho (cierra el seguimiento del prospecto)" disabled={ocupado} onClick={() => onHechoProspecto?.(s)}>
+            <Icon name="check" size={13}/>
+          </button>
+          <button className="btn btn-ghost btn-sm" title="Editar seguimiento del prospecto" disabled={ocupado} onClick={() => onEditarProspecto?.(s)}>
+            <Icon name="edit" size={13}/>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Edita notas / próxima acción / fecha de un seguimiento de prospecto (mismo formulario que
+// el de clientes; el payload solo lleva lo que cambió). El backend valida dueño/gerencia.
+function CrmProspectoSeguimientoEditarModal({ seg, onClose, onSaved, onGone }) {
+  const L = window.crmLogica;
+  const toast = window.useToast();
+  const hoy = L.hoyISO();
+  const [form, setForm] = crs_uS({
+    resultado: seg.resultado || '', notas: seg.notas || '', proxima_accion: seg.proxima_accion || '',
+    proxima_fecha: String(seg.proxima_fecha || '').slice(0, 10),
+  });
+  const [saving, setSaving] = crs_uS(false);
+  const [error, setError] = crs_uS('');
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const payload = L.armarPayloadSeguimientoEdicion(form, seg);
+  const sinCambios = Object.keys(payload).length === 0;
+
+  const guardar = async () => {
+    if (saving) return;
+    if (sinCambios) { onClose(); return; }
+    const invalido = L.validarSeguimientoEdicion(form, seg, hoy);
+    if (invalido) { setError(invalido); return; }
+    setError(''); setSaving(true);
+    const r = await window.api.editarSeguimientoProspecto(seg.prospecto_id, seg.seguimiento_id, L.conVersion(payload, seg));
+    setSaving(false);
+    if (r.ok) { toast.success('Seguimiento actualizado', seg.prospecto); onSaved(); onClose(); return; }
+    if (r.status === 404) { toast.error('El seguimiento ya no existe', seg.prospecto); onGone(); onClose(); return; }
+    if (r.status === 409) { toast.warn('El prospecto ya fue convertido', 'Su historial vive ahora en el CRM'); onGone(); onClose(); return; }
+    setError(r.error);
+  };
+
+  const guardarRef = crs_uR(guardar);
+  guardarRef.current = guardar;
+  crs_uE(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !saving) onClose();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); guardarRef.current(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [saving, onClose]);
+
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!saving) onClose(); }}>
+      <div className="modal crm-modal" onClick={e => e.stopPropagation()}>
+        <div className="card-header" style={{ padding: '16px 20px 12px' }}>
+          <h3 className="card-title">Editar seguimiento · {seg.prospecto || `Prospecto #${seg.prospecto_id}`}
+            {' '}<span className="badge badge-info">Prospecto</span>
+          </h3>
+          <button className="btn btn-ghost btn-icon btn-sm" disabled={saving} onClick={onClose}><Icon name="x" size={14}/></button>
+        </div>
+        <div className="card-body crm-form">
+          <div className="td-muted" style={{ fontSize: 12 }}>{L.tipo(seg.tipo)?.emoji} {L.etiquetaTipo(seg.tipo)} del {window.fmt.date(seg.fecha)}</div>
+          <div className="field">
+            <label className="field-label">Resultado <span className="td-muted">(opcional)</span></label>
+            <window.CrmChips opciones={L.RESULTADOS} valor={form.resultado} onChange={v => set('resultado', v)}/>
+          </div>
+          <div className="field">
+            <label className="field-label">Notas <span className="td-muted">(opcional)</span></label>
+            <textarea className="input crm-textarea" rows={3} maxLength={L.MAX_NOTAS} value={form.notas} onChange={e => set('notas', e.target.value)}/>
+          </div>
+          <div className="field">
+            <label className="field-label">Próximo seguimiento</label>
+            <div className="crm-chips">
+              {L.ATAJOS_FECHA.map(a => {
+                const f = L.sumarDias(hoy, a.dias);
+                return (
+                  <button key={a.key} type="button" className={`crm-chip ${form.proxima_fecha === f ? 'active' : ''}`}
+                    onClick={() => set('proxima_fecha', f)}>{a.label}</button>
+                );
+              })}
+              <input type="date" className="input crm-date" value={form.proxima_fecha} onChange={e => set('proxima_fecha', e.target.value)}/>
+            </div>
+            <input className="input" style={{ marginTop: 8 }} maxLength={255} value={form.proxima_accion}
+              onChange={e => set('proxima_accion', e.target.value)} placeholder="Próxima acción (ej. enviar cotización)"/>
+          </div>
+          {error && <div className="crm-error">{error}</div>}
+        </div>
+        <div className="card-footer">
+          <span className="td-muted crm-hint"><kbd className="kbd">Ctrl</kbd>+<kbd className="kbd">Enter</kbd> guarda</span>
+          <button className="btn btn-secondary btn-sm" disabled={saving} onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary btn-sm" disabled={saving || sinCambios} onClick={guardar}>
+            {saving ? <><span className="spinner"/> Guardando...</> : <><Icon name="check" size={13}/> Guardar</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CrmSeccionSeguimientos({ titulo, tono, items, prospectos = [], vacio, ...rest }) {
+  const total = items.length + prospectos.length;
   return (
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-header">
-        <h3 className="card-title" style={{ color: tono }}>{titulo} <span className="td-muted">({items.length})</span></h3>
+        <h3 className="card-title" style={{ color: tono }}>{titulo} <span className="td-muted">({total})</span></h3>
       </div>
-      {items.length === 0
+      {total === 0
         ? <div className="empty" style={{ padding: 20 }}>{vacio}</div>
-        : <div className="crm-seg-lista">{items.map(s => <CrmSeguimientoFila key={s.id} s={s} {...rest}/>)}</div>}
+        : <div className="crm-seg-lista">
+            {items.map(s => <CrmSeguimientoFila key={`cli-${s.id}`} s={s} {...rest}/>)}
+            {prospectos.map(s => <CrmSeguimientoProspectoFila key={`prosp-${s.seguimiento_id}`} s={s} {...rest}/>)}
+          </div>}
     </div>
   );
 }
@@ -382,12 +514,17 @@ function PageCrmSeguimientos() {
   const [askConfirm, ConfirmModal] = window.useConfirm();
   const gerencia = window.crmEsGerencia();
   const [tab, setTab] = crs_uS('seguimientos');
-  const [seg, setSeg] = crs_uS({ vencidos: [], hoy: [], proximos: [], totales: { vencidos: 0, hoy: 0, proximos: 0 } });
+  const [seg, setSeg] = crs_uS({
+    vencidos: [], hoy: [], proximos: [], totales: { vencidos: 0, hoy: 0, proximos: 0 },
+    prospectos: { vencidos: [], hoy: [], proximos: [], totales: { vencidos: 0, hoy: 0, proximos: 0 } },
+  });
   const [cargando, setCargando] = crs_uS(true);
   const [error, setError] = crs_uS('');
   const [registro, setRegistro] = crs_uS(null);   // { cliente?, tipo? }
   const [fichaId, setFichaId] = crs_uS(null);
+  const [prospectoInicial, setProspectoInicial] = crs_uS(null);  // ficha de prospecto a abrir (desde el calendario o una fila)
   const [editando, setEditando] = crs_uS(null);      // seguimiento en edición
+  const [editandoProspecto, setEditandoProspecto] = crs_uS(null);  // seguimiento de prospecto en edición
   const [borrandoId, setBorrandoId] = crs_uS(null);  // evita doble clic mientras se elimina
   const [version, setVersion] = crs_uS(0);         // sube tras guardar para recargar pestañas
   const [vendedor, setVendedor] = crs_uS('');
@@ -416,7 +553,11 @@ function PageCrmSeguimientos() {
     if (r.ok) {
       setSeg(r.data); setError('');
       if (!vendedor && !conFiltrosSeg) {
-        const nombres = new Set([...r.data.vencidos, ...r.data.hoy, ...r.data.proximos].map(x => x.vendedor).filter(Boolean));
+        const pr = r.data.prospectos || {};
+        const nombres = new Set([
+          ...r.data.vencidos, ...r.data.hoy, ...r.data.proximos,
+          ...(pr.vencidos || []), ...(pr.hoy || []), ...(pr.proximos || []),
+        ].map(x => x.vendedor).filter(Boolean));
         setVendedoresVistos([...nombres].sort((a, b) => String(a).localeCompare(String(b))));
       }
     } else setError(r.error);
@@ -425,6 +566,28 @@ function PageCrmSeguimientos() {
 
   const abrirRegistro = (cliente, tipo, folio) => setRegistro({ cliente, tipo, folio });
   const refrescar = () => setVersion(v => v + 1);
+  const abrirProspecto = (id) => { if (id) { setProspectoInicial(id); setTab('prospectos'); } };
+
+  const marcarHechoProspecto = async (p) => {
+    const quitar = (lista) => (lista || []).filter(x => x.seguimiento_id !== p.seguimiento_id);
+    const grupo = p.dias_atraso > 0 ? 'vencidos' : (p.dias_atraso === 0 ? 'hoy' : 'proximos');
+    setSeg(prev => {
+      const pr = prev.prospectos || {};
+      return {
+        ...prev,
+        prospectos: {
+          ...pr,
+          [grupo]: quitar(pr[grupo]),
+          totales: { ...(pr.totales || {}), [grupo]: Math.max(((pr.totales || {})[grupo] || 0) - 1, 0) },
+        },
+      };
+    });
+    const r = await window.api.editarSeguimientoProspecto(p.prospecto_id, p.seguimiento_id, { seguimiento_cerrado: true });
+    if (r.ok) toast.success('Seguimiento de prospecto cerrado', p.prospecto);
+    else if (r.status === 409) { toast.warn('El prospecto ya fue convertido', 'Su historial vive ahora en el CRM'); cargar(); }
+    else if (r.status === 404) { toast.error('El seguimiento ya no existe', p.prospecto); cargar(); }
+    else { toast.error('No se pudo cerrar el seguimiento', r.error); cargar(); }
+  };
 
   const marcarHecho = async (s) => {
     const quitar = (lista) => lista.filter(x => x.id !== s.id);
@@ -451,7 +614,13 @@ function PageCrmSeguimientos() {
   const filaProps = {
     gerencia, onRegistrar: abrirRegistro, onFicha: setFichaId, onHecho: marcarHecho,
     onEditar: setEditando, onEliminar: eliminar, ocupado: borrandoId != null,
+    onProspecto: abrirProspecto, onHechoProspecto: marcarHechoProspecto, onEditarProspecto: setEditandoProspecto,
   };
+  const prosp = seg.prospectos || { vencidos: [], hoy: [], proximos: [], totales: {} };
+  const prospTot = prosp.totales || {};
+  const totVenc = (seg.totales?.vencidos || 0) + (prospTot.vencidos || 0);
+  const totHoy = (seg.totales?.hoy || 0) + (prospTot.hoy || 0);
+  const totProx = (seg.totales?.proximos || 0) + (prospTot.proximos || 0);
 
   return (
     <div className="page">
@@ -473,14 +642,14 @@ function PageCrmSeguimientos() {
       </div>
 
       <div className="dash-kpis">
-        <window.MiniStat label="Vencidos" value={seg.totales.vencidos} icon="alert" tone={seg.totales.vencidos ? 'danger' : undefined}/>
-        <window.MiniStat label="Para hoy" value={seg.totales.hoy} icon="clock" tone={seg.totales.hoy ? 'warn' : undefined}/>
-        <window.MiniStat label="Próximos 7 días" value={seg.totales.proximos} icon="bell"/>
+        <window.MiniStat label="Vencidos" value={totVenc} icon="alert" tone={totVenc ? 'danger' : undefined}/>
+        <window.MiniStat label="Para hoy" value={totHoy} icon="clock" tone={totHoy ? 'warn' : undefined}/>
+        <window.MiniStat label="Próximos 7 días" value={totProx} icon="bell"/>
       </div>
 
       <div className="tabs" style={{ marginTop: 16 }}>
         {[['seguimientos', 'Seguimientos'], ['prospectos', 'Prospectos'], ['cartera', 'Cartera'], ['bitacora', 'Bitácora'], ['calendario', 'Calendario']].map(([k, l]) => (
-          <button key={k} className={`tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button>
+          <button key={k} className={`tab ${tab === k ? 'active' : ''}`} onClick={() => { setProspectoInicial(null); setTab(k); }}>{l}</button>
         ))}
       </div>
 
@@ -497,25 +666,26 @@ function PageCrmSeguimientos() {
               <button className="btn btn-secondary btn-sm" onClick={() => cargar()}>Reintentar</button>
             </div>
           )}
-          {cargando && !seg.vencidos.length && !seg.hoy.length && !seg.proximos.length && !error
+          {cargando && !seg.vencidos.length && !seg.hoy.length && !seg.proximos.length
+            && !prosp.vencidos.length && !prosp.hoy.length && !prosp.proximos.length && !error
             ? <div className="empty" style={{ padding: 40 }}><span className="spinner"/></div>
             : <>
-                <CrmSeccionSeguimientos titulo="Vencidos" tono="var(--danger)" items={seg.vencidos} vencido vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Nada vencido. 👌'} {...filaProps}/>
-                <CrmSeccionSeguimientos titulo="Hoy" tono="var(--warn)" items={seg.hoy} vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Sin seguimientos para hoy.'} {...filaProps}/>
-                <CrmSeccionSeguimientos titulo="Próximos 7 días" items={seg.proximos} vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Sin seguimientos programados.'} {...filaProps}/>
+                <CrmSeccionSeguimientos titulo="Vencidos" tono="var(--danger)" items={seg.vencidos} prospectos={prosp.vencidos} vencido vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Nada vencido. 👌'} {...filaProps}/>
+                <CrmSeccionSeguimientos titulo="Hoy" tono="var(--warn)" items={seg.hoy} prospectos={prosp.hoy} vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Sin seguimientos para hoy.'} {...filaProps}/>
+                <CrmSeccionSeguimientos titulo="Próximos 7 días" items={seg.proximos} prospectos={prosp.proximos} vacio={conFiltrosSeg ? FQ.textoSinResultados(true) : 'Sin seguimientos programados.'} {...filaProps}/>
               </>}
         </>
       )}
       {tab === 'prospectos' && (
         window.PageProspectos
-          ? <window.PageProspectos embedded onConverted={refrescar}/>
+          ? <window.PageProspectos embedded fichaInicialId={prospectoInicial} onConverted={refrescar}/>
           : <div className="empty" style={{ padding: 40 }}>Prospectos no disponible (revisa la versión del archivo).</div>
       )}
       {tab === 'cartera' && <CrmCartera vendedor={vendedor || undefined} version={version} onRegistrar={abrirRegistro} onFicha={setFichaId}/>}
       {tab === 'bitacora' && <CrmBitacoraPropia vendedor={vendedor || undefined} version={version} onFicha={setFichaId}/>}
       {tab === 'calendario' && (
         window.CrmCalendario
-          ? <window.CrmCalendario vendedor={vendedor || undefined} version={version} onRegistrar={abrirRegistro} onFicha={setFichaId} onChanged={refrescar}/>
+          ? <window.CrmCalendario vendedor={vendedor || undefined} version={version} onRegistrar={abrirRegistro} onFicha={setFichaId} onProspecto={abrirProspecto} onChanged={refrescar}/>
           : <div className="empty" style={{ padding: 40 }}>Calendario no disponible (revisa la versión del archivo).</div>
       )}
       {registro && (
@@ -525,6 +695,9 @@ function PageCrmSeguimientos() {
       )}
       {editando && (
         <CrmSeguimientoEditarModal seg={editando} onClose={() => setEditando(null)} onSaved={refrescar} onGone={refrescar}/>
+      )}
+      {editandoProspecto && (
+        <CrmProspectoSeguimientoEditarModal seg={editandoProspecto} onClose={() => setEditandoProspecto(null)} onSaved={refrescar} onGone={refrescar}/>
       )}
       {fichaId && (
         <window.CrmFichaModal clienteId={fichaId} onClose={() => setFichaId(null)} onChanged={refrescar}

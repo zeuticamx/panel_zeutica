@@ -4,8 +4,10 @@ const T = require('../src/traspasos-revertir.js');
 
 test('etiquetaTipo traduce el almacén guardado', () => {
   assert.strictEqual(T.etiquetaTipo('BAJA'), 'FULL (baja)');
+  assert.strictEqual(T.etiquetaTipo('FBA'), 'Amazon FBA (baja)');
   assert.strictEqual(T.etiquetaTipo('clean'), 'Clean');
   assert.strictEqual(T.etiquetaTipo('REV-BAJA'), 'Reversión FULL');
+  assert.strictEqual(T.etiquetaTipo('REV-FBA'), 'Reversión FBA');
   assert.strictEqual(T.etiquetaTipo('REV-CLEAN'), 'Reversión Clean');
   assert.strictEqual(T.etiquetaTipo('CEDIS'), 'CEDIS');
   assert.strictEqual(T.etiquetaTipo(null), '—');
@@ -26,6 +28,9 @@ test('textoConfirmacion nombra SKU, piezas y destino, y avisa del efecto en Clea
   const baja = T.textoConfirmacion({ sku: 'A', cantidad: -5, almacen: 'BAJA' });
   assert.match(baja, /5 uds\. de A/);
   assert.match(baja, /FULL/);
+  const fba = T.textoConfirmacion({ sku: 'A', cantidad: -4, almacen: 'FBA' });
+  assert.match(fba, /4 uds\. de A/);
+  assert.match(fba, /Amazon FBA/);
   const clean = T.textoConfirmacion({ sku: 'B', cantidad: 8, almacen: 'CLEAN' });
   assert.match(clean, /8 uds\. de B/);
   assert.match(clean, /Clean/);

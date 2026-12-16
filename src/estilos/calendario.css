@@ -33,6 +33,7 @@
 .cal-tipo-whatsapp { border-left-color: var(--success); }
 .cal-tipo-correo { border-left-color: var(--fg-2); }
 .cal-seg { border-left-color: var(--warn); border-left-style: dashed; }
+.cal-prospecto { border-left-color: var(--info); border-left-style: dotted; }
 .cal-hecho { opacity: 0.55; text-decoration: line-through; border-left-color: var(--success); }
 .cal-cancelado { opacity: 0.45; text-decoration: line-through; border-left-color: var(--danger); }
 .cal-interna { font-size: 10px; background: var(--bg-4); border-radius: var(--r-full); padding: 0 6px; color: var(--fg-1); flex-shrink: 0; }

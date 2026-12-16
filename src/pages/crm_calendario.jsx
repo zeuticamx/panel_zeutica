@@ -144,14 +144,14 @@ function CrmEventoModal({ inicial, onClose, onSaved }) {
   );
 }
 
-function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
+function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onProspecto, onChanged }) {
   const L = window.crmLogica;
   const toast = window.useToast();
   const [vista, setVista] = cal_uS('mes');
   const [ancla, setAncla] = cal_uS(L.hoyISO());
   const [tipoFiltro, setTipoFiltro] = cal_uS('');
   const [verSeg, setVerSeg] = cal_uS(true);
-  const [datos, setDatos] = cal_uS({ eventos: [], seguimientos: [] });
+  const [datos, setDatos] = cal_uS({ eventos: [], seguimientos: [], prospectos: [] });
   const [cargando, setCargando] = cal_uS(true);
   const [error, setError] = cal_uS('');
   const [modal, setModal] = cal_uS(null); // {id?, ...inicial} o null
@@ -167,7 +167,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
       setCargando(false);
       if (!r.ok) { setError(r.error); return; }
       setError('');
-      setDatos({ eventos: r.data.eventos || [], seguimientos: r.data.seguimientos || [] });
+      setDatos({ eventos: r.data.eventos || [], seguimientos: r.data.seguimientos || [], prospectos: r.data.prospectos || [] });
     });
     return () => { vivo = false; };
   }, [rango.desde, rango.hasta, vendedor, version]);
@@ -198,7 +198,20 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
           cotizacion_codigo: s.cotizacion_codigo,
         };
       }) : [];
-    return [...evs, ...segs].sort((a, b) => a.inicio - b.inicio);
+    // Seguimientos pendientes de prospectos (aún no convertidos): también bloques de todo el día.
+    const prosp = verSeg ? (datos.prospectos || [])
+      .filter(s => !tipoFiltro || s.tipo === tipoFiltro)
+      .map(s => {
+        const m = String(s.proxima_fecha).slice(0, 10).split('-');
+        return {
+          kind: 'prospecto', id: `prosp-${s.seguimiento_id}`, seguimiento_id: s.seguimiento_id,
+          prospecto_id: s.prospecto_id, cliente_id: null, cliente: s.prospecto, vendedor: s.vendedor,
+          tipo: s.tipo, titulo: s.proxima_accion || 'Dar seguimiento', descripcion: s.notas,
+          inicio: new Date(+m[0], +m[1] - 1, +m[2], 9, 0), fin: null,
+          todo_dia: true, estado: 'pendiente', etapa: s.etapa,
+        };
+      }) : [];
+    return [...evs, ...segs, ...prosp].sort((a, b) => a.inicio - b.inicio);
   }, [datos, tipoFiltro, verSeg]);
 
   const porDia = cal_uM(() => {
@@ -213,7 +226,15 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
 
   const refrescar = () => onChanged?.();
   // Cualquiera aplica cambios sobre lo de otros (queda registro); developer solo lo suyo. El backend manda.
-  const puedeEditarIt = (it) => L.puedeEditarSeguimiento(it, window.api.usuario, window.crmEsGerencia(), window.AppShell.nivelActual());
+  // En prospectos solo el dueño del prospecto o gerencia (igual que _autorizado en el backend).
+  const puedeEditarIt = (it) => {
+    const gerencia = window.crmEsGerencia();
+    if (it.kind === 'prospecto') {
+      const yo = String(window.api.usuario || '').trim().toLowerCase();
+      return gerencia || (!!yo && String(it.vendedor || '').trim().toLowerCase() === yo);
+    }
+    return L.puedeEditarSeguimiento(it, window.api.usuario, gerencia, window.AppShell.nivelActual());
+  };
 
   const horaCorta = (d) => d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -224,6 +245,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
 
   const abrirEdicion = (it) => {
     if (it.kind === 'seguimiento') { onFicha?.(it.cliente_id); return; }
+    if (it.kind === 'prospecto') { onProspecto?.(it.prospecto_id); return; }
     setModal({
       id: it.id, tipo: it.tipo, titulo: it.titulo, descripcion: it.descripcion || '',
       cliente_id: it.cliente_id, cliente: it.cliente, todo_dia: it.todo_dia,
@@ -273,20 +295,38 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
     else { toast.error('No se pudo reprogramar', r.error); refrescar(); }
   };
 
+  const moverProspecto = async (prospectoId, seguimientoId, diaDestinoISO) => {
+    const actual = (datos.prospectos || []).find(s => s.seguimiento_id === seguimientoId);
+    const actualISO = actual ? String(actual.proxima_fecha).slice(0, 10) : null;
+    if (actualISO === diaDestinoISO) return;
+    setDatos(prev => ({
+      ...prev,
+      prospectos: (prev.prospectos || []).map(s =>
+        s.seguimiento_id === seguimientoId ? { ...s, proxima_fecha: diaDestinoISO } : s),
+    }));
+    const r = await window.api.editarSeguimientoProspecto(prospectoId, seguimientoId, { proxima_fecha: diaDestinoISO });
+    if (r.ok) { toast.success('Seguimiento de prospecto reprogramado', diaDestinoISO); refrescar(); }
+    else if (r.status === 409) { toast.warn('El prospecto ya fue convertido', 'Su historial vive ahora en el CRM'); refrescar(); }
+    else { toast.error('No se pudo reprogramar', r.error); refrescar(); }
+  };
+
   // Alternativa al drag para táctil: mueve el item ±1 día.
   const desplazar = (it, dir) => {
     const destino = L.sumarDias(L.claveDia(it.inicio), dir);
     if (it.kind === 'seguimiento') moverSeguimiento(it.seguimiento_id, destino);
+    else if (it.kind === 'prospecto') moverProspecto(it.prospecto_id, it.seguimiento_id, destino);
     else moverEvento(it.id, destino);
   };
 
   const arrastrar = (e, it) => {
     const carga = it.kind === 'evento'
       ? { kind: 'evento', id: it.id }
-      : { kind: 'seguimiento', id: it.seguimiento_id };
+      : it.kind === 'prospecto'
+        ? { kind: 'prospecto', id: it.seguimiento_id, prospecto_id: it.prospecto_id }
+        : { kind: 'seguimiento', id: it.seguimiento_id };
     e.dataTransfer.setData('application/json', JSON.stringify(carga));
     // texto con prefijo para seguimientos: Number('seg-9') es NaN y no mueve nada ajeno.
-    e.dataTransfer.setData('text/plain', it.kind === 'evento' ? String(it.id) : `seg-${it.seguimiento_id}`);
+    e.dataTransfer.setData('text/plain', it.kind === 'evento' ? String(it.id) : `${it.kind === 'prospecto' ? 'prosp' : 'seg'}-${it.seguimiento_id}`);
     e.dataTransfer.effectAllowed = 'move';
   };
 
@@ -296,6 +336,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
     try {
       const carga = JSON.parse(e.dataTransfer.getData('application/json'));
       if (carga && carga.kind === 'seguimiento') { moverSeguimiento(carga.id, diaISO); return; }
+      if (carga && carga.kind === 'prospecto') { moverProspecto(carga.prospecto_id, carga.id, diaISO); return; }
       if (carga && carga.kind === 'evento') { moverEvento(carga.id, diaISO); return; }
     } catch {}
     const id = Number(e.dataTransfer.getData('text/plain'));
@@ -303,6 +344,13 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
   };
 
   const marcarHecho = async (it) => {
+    if (it.kind === 'prospecto') {
+      const r = await window.api.editarSeguimientoProspecto(it.prospecto_id, it.seguimiento_id, { seguimiento_cerrado: true });
+      if (r.ok) { toast.success('Seguimiento de prospecto cerrado', it.cliente || ''); refrescar(); }
+      else if (r.status === 409) { toast.warn('El prospecto ya fue convertido', 'Su historial vive ahora en el CRM'); refrescar(); }
+      else toast.error('No se pudo cerrar', r.error);
+      return;
+    }
     if (it.kind === 'seguimiento') {
       const r = await window.api.crmEditarInteraccion(it.seguimiento_id, L.conVersion({ seguimiento_cerrado: true }, it));
       if (r.ok) { toast.success('Seguimiento cerrado', it.cliente || ''); refrescar(); }
@@ -317,7 +365,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
   };
 
   const eliminar = async (it) => {
-    if (it.kind === 'seguimiento') return;
+    if (it.kind !== 'evento') return;
     if (!window.confirm(`¿Eliminar "${it.titulo}"?`)) return;
     const r = await window.api.crmEliminarEvento(it.id);
     if (r.ok) { toast.success('Evento eliminado', it.titulo); refrescar(); }
@@ -337,6 +385,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
     if (it.estado === 'hecho') return 'cal-pill cal-hecho';
     if (it.estado === 'cancelado') return 'cal-pill cal-cancelado';
     if (it.kind === 'seguimiento') return 'cal-pill cal-seg';
+    if (it.kind === 'prospecto') return 'cal-pill cal-prospecto';
     return `cal-pill cal-tipo-${it.tipo}`;
   };
 
@@ -345,7 +394,7 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
   const pill = (it) => (
     <div key={it.kind === 'evento' ? `e${it.id}` : it.id}
       className={clasePildora(it)}
-      title={`${it.titulo}${it.cliente ? ` — ${it.cliente}` : ' (interna)'}${it.cotizacion_codigo ? ` · ${it.cotizacion_codigo}` : ''}`}
+      title={`${it.titulo}${it.cliente ? ` — ${it.cliente}` : (it.kind === 'evento' ? ' (interna)' : '')}${it.cotizacion_codigo ? ` · ${it.cotizacion_codigo}` : ''}`}
       draggable={it.estado === 'pendiente'}
       onDragStart={it.estado === 'pendiente' ? (e => arrastrar(e, it)) : undefined}
       onDragEnd={() => setSobre(null)}
@@ -353,7 +402,8 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
       <span>{emoji(it)}</span>
       {!it.todo_dia && <span className="mono">{horaCorta(it.inicio)}</span>}
       <span className="truncate">{it.titulo}</span>
-      {!it.cliente_id && <span className="cal-interna">interna</span>}
+      {it.kind === 'prospecto' && <span className="cal-interna">prospecto</span>}
+      {it.kind === 'evento' && !it.cliente_id && <span className="cal-interna">interna</span>}
     </div>
   );
 
@@ -426,7 +476,10 @@ function CrmCalendario({ vendedor, version, onRegistrar, onFicha, onChanged }) {
                   <span>{it.inicio.toLocaleDateString('es-MX', { month: 'short' })}</span>
                 </div>
                 <div className="cal-row-main">
-                  <div className="cal-row-titulo">{emoji(it)} {it.titulo} {!it.cliente_id && <span className="cal-interna">interna</span>}</div>
+                  <div className="cal-row-titulo">{emoji(it)} {it.titulo}
+                    {it.kind === 'prospecto' && <span className="cal-interna">prospecto</span>}
+                    {it.kind === 'evento' && !it.cliente_id && <span className="cal-interna">interna</span>}
+                  </div>
                   <div className="td-muted cal-row-sub">
                     {it.todo_dia ? 'Todo el día' : `${horaCorta(it.inicio)}${it.fin ? ` – ${horaCorta(it.fin)}` : ''}`}
                     {it.cliente ? ` · ${it.cliente}` : ''} · {it.vendedor}{it.estado !== 'pendiente' ? ` · ${it.estado}` : ''}
