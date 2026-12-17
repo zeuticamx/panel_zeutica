@@ -21,6 +21,7 @@
     { key: 'contacto_inicial', label: 'Contacto inicial', color: 'var(--info)',    badge: 'badge-info' },
     { key: 'en_seguimiento',   label: 'En seguimiento',   color: 'var(--brand)',   badge: 'badge-brand' },
     { key: 'cotizado',         label: 'Cotizado',         color: 'var(--warn)',    badge: 'badge-warn' },
+    { key: 'seg_cotizacion',   label: 'Seguimiento a cotización', color: 'var(--warn)', badge: 'badge-warn' },
     { key: 'ganado',           label: 'Cerrado / Ganado', color: 'var(--success)', badge: 'badge-success' },
     { key: 'perdido',          label: 'Perdido',          color: 'var(--danger)',  badge: 'badge-danger' },
   ];
@@ -107,6 +108,16 @@
     if (form.proxima_fecha && form.proxima_fecha < hoy) return 'La fecha compromiso no puede estar en el pasado';
     if (String(form.notas || '').length > MAX_NOTAS) return `Las notas admiten máximo ${MAX_NOTAS} caracteres`;
     if (form.etapa && !etapa(form.etapa)) return 'Etapa no válida';
+    return null;
+  }
+
+  // Registro desde la tarjeta del panel: además de lo anterior, Notas y Próximo seguimiento son obligatorios.
+  // No sustituye a validarInteraccion (la app móvil conserva los campos opcionales).
+  function validarInteraccionRegistro(form, hoy = hoyISO()) {
+    const base = validarInteraccion(form, hoy);
+    if (base) return base;
+    if (!String(form.notas || '').trim()) return 'Las notas son obligatorias';
+    if (!String(form.proxima_fecha || '').trim()) return 'Elige la fecha del próximo seguimiento';
     return null;
   }
 
@@ -369,7 +380,7 @@
     TIPOS, RESULTADOS, ETAPAS, ATAJOS_FECHA, MAX_NOTAS, TIPOS_EVENTO, ESTADOS_EVENTO,
     etapa, tipo, tipoEvento, etiquetaEtapa, etiquetaTipo, etiquetaTipoEvento, etiquetaResultado,
     fechaISO, hoyISO, sumarDias, rangoPreset, textoAtraso,
-    validarInteraccion, armarPayloadInteraccion, validarEvento, armarPayloadEvento,
+    validarInteraccion, validarInteraccionRegistro, armarPayloadInteraccion, validarEvento, armarPayloadEvento,
     nombresIguales, folioCotizacion, cotizacionesLigables,
     puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,
     validarSeguimientoEdicion, armarPayloadSeguimientoEdicion,

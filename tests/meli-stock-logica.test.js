@@ -47,6 +47,26 @@ test('yaEnLista compara el código normalizado', () => {
   assert.equal(L.yaEnLista([], 'MLM1111111'), false);
 });
 
+test('validarSku exige texto y máximo 50 caracteres', () => {
+  assert.equal(L.validarSku(' ABC-1 '), '');
+  assert.equal(L.validarSku(''), 'Escribe el SKU del producto');
+  assert.equal(L.validarSku('   '), 'Escribe el SKU del producto');
+  assert.ok(L.validarSku('X'.repeat(51)));
+  assert.equal(L.normalizarSku(' ABC '), 'ABC');
+});
+
+test('filtrar también busca por nombre del producto', () => {
+  const lista = [{ id_meli: 'MLM1', sku: 'A', nombre: 'Guante de Nitrilo' }];
+  assert.deepEqual(L.filtrar(lista, 'nitrilo').map(x => x.id_meli), ['MLM1']);
+  assert.deepEqual(L.filtrar(lista, 'otro'), []);
+});
+
+test('contarLineasLote ignora vacías y comentarios', () => {
+  assert.equal(L.contarLineasLote(''), 0);
+  assert.equal(L.contarLineasLote(null), 0);
+  assert.equal(L.contarLineasLote('# nota\nMLM1 A\n\n  MLM2 B  \n'), 2);
+});
+
 test('estadoJob distingue apagado, entorno, programador caído y modo prueba', () => {
   assert.equal(L.estadoJob({ habilitado: true, habilitado_en_entorno: true, scheduler_activo: true, dry_run: false }).texto, 'Encendido');
   assert.equal(L.estadoJob({ habilitado: true, habilitado_en_entorno: true, scheduler_activo: true, dry_run: true }).texto, 'Encendido (modo prueba)');

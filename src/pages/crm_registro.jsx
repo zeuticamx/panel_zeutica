@@ -1,7 +1,7 @@
 // ===== Zeutica — CRM: modal de registro rápido, ficha de cliente y piezas compartidas =====
 // Lo usan Mis Seguimientos, el dashboard de gerencia y la página de Clientes.
 // Registro en 2 clics desde una lista: botón de tipo (abre el modal con cliente y
-// tipo ya elegidos) → Guardar (o Ctrl+Enter). Todo lo demás es opcional.
+// tipo ya elegidos) → Guardar (o Ctrl+Enter). Notas y próximo seguimiento son obligatorios.
 const { useState: crr_uS, useEffect: crr_uE, useRef: crr_uR } = React;
 
 function crmEsGerencia() {
@@ -103,8 +103,12 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
   const [cotsError, setCotsError] = crr_uS('');
   const [cotsIntento, setCotsIntento] = crr_uS(0);
   const [folio, setFolio] = crr_uS(cotizacion?.codigo || folioInicial || '');
+  const codigoFolio = String(cotizacion?.codigo || folio || '').trim();
+  const [histCot, setHistCot] = crr_uS(null);   // interacciones filtradas por la cotización; null = cargando
+  const [histCotError, setHistCotError] = crr_uS('');
+  const [histCotIntento, setHistCotIntento] = crr_uS(0);
   const [form, setForm] = crr_uS({
-    tipo: tipoInicial || '', resultado: '', notas: '', proxima_accion: '', proxima_fecha: '',
+    tipo: tipoInicial || '', notas: '', proxima_accion: '', proxima_fecha: '',
     etapa: '', etapa_original: '', motivo_perdida: '',
   });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -147,6 +151,21 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
     return () => { vivo = false; };
   }, [cliente?.id, cotizacion?.codigo, folioInicial, cotsIntento]);
 
+  // Con una cotización en cuestión (abierta desde ella o elegida en el selector), el historial
+  // muestra solo las interacciones ligadas a ese folio (el filtro lo hace el backend).
+  crr_uE(() => {
+    setHistCotError('');
+    if (!cliente?.id || !codigoFolio) { setHistCot(null); return; }
+    let vivo = true;
+    setHistCot(null);
+    window.api.crmCliente(cliente.id, { cotizacion_codigo: codigoFolio }).then(r => {
+      if (!vivo) return;
+      if (r.ok) setHistCot(Array.isArray(r.data?.interacciones) ? r.data.interacciones : []);
+      else { setHistCot([]); setHistCotError(r.error || 'No se pudo cargar el historial de la cotización'); }
+    });
+    return () => { vivo = false; };
+  }, [cliente?.id, codigoFolio, histCotIntento]);
+
   // Búsqueda con espera de 250 ms para no pedir por cada tecla.
   crr_uE(() => {
     if (cliente) return;
@@ -183,9 +202,8 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
 
   const guardar = async () => {
     if (!puedeGuardar) return;
-    const codigoFolio = cotizacion?.codigo || folio;
     const datos = { ...form, cliente_id: cliente.id, cotizacion_codigo: codigoFolio };
-    const invalido = L.validarInteraccion(datos, hoy);
+    const invalido = L.validarInteraccionRegistro(datos, hoy);
     if (invalido) { setError(invalido); return; }
     // Cotización sin cliente conocido: se liga al elegido; si el nombre difiere, se confirma antes.
     if (cotizacion && !clienteInicial && !confirmado && !L.nombresIguales(cliente.nombre, cotizacion.empresa)) {
@@ -220,11 +238,13 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
     return () => window.removeEventListener('keydown', onKey);
   }, [altaAbierta, saving, onClose]);
 
-  const ultimas = (ficha?.interacciones || []).slice(0, 3);
+  const historial = codigoFolio ? (histCot || []) : (ficha?.interacciones || []);
+  const historialCargando = codigoFolio ? histCot === null : (!ficha && !fichaError);
+  const historialError = codigoFolio ? histCotError : (ficha ? '' : fichaError);
 
   return (
     <div className="modal-backdrop" onClick={() => { if (!saving && !altaAbierta) onClose(); }}>
-      <div className="modal crm-modal" onClick={e => e.stopPropagation()}>
+      <div className="modal crm-modal crm-modal-registro" onClick={e => e.stopPropagation()}>
         <div className="card-header" style={{ padding: '16px 20px 12px' }}>
           <div>
             <h3 className="card-title">Registrar interacción</h3>
@@ -233,7 +253,63 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
           <button className="btn btn-ghost btn-icon btn-sm" disabled={saving} onClick={onClose}><Icon name="x" size={14}/></button>
         </div>
 
-        <div className="card-body crm-form">
+        <div className="crm-registro-grid">
+          {/* Historial amplio: últimas 20 interacciones que trae la ficha */}
+          <section className="crm-historial">
+            <div className="crm-historial-head">
+              <h4 className="crm-historial-titulo">
+                {codigoFolio ? `Historial de la cotización ${codigoFolio}` : 'Historial con el cliente'}
+              </h4>
+              {cliente && !historialCargando && !historialError && (
+                <span className="td-muted" style={{ fontSize: 11 }}>
+                  {historial.length} interacción{historial.length === 1 ? '' : 'es'} reciente{historial.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
+            <div className="crm-historial-lista">
+              {!cliente ? (
+                <div className="crm-historial-vacio">Selecciona un cliente para ver las interacciones que se han tenido con él.</div>
+              ) : historialCargando ? (
+                <div className="crm-historial-vacio"><span className="spinner"/> Cargando historial…</div>
+              ) : historialError ? (
+                <div className="crm-historial-vacio">
+                  {codigoFolio ? 'No se pudo cargar el historial de la cotización.' : 'No se pudo cargar el historial del cliente.'}
+                  {codigoFolio && (
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8, display: 'block' }}
+                      onClick={() => setHistCotIntento(n => n + 1)}>Reintentar</button>
+                  )}
+                </div>
+              ) : historial.length === 0 ? (
+                <div className="crm-historial-vacio">
+                  {codigoFolio
+                    ? `Aún no hay interacciones registradas para la cotización ${codigoFolio}.`
+                    : 'Aún no hay interacciones registradas con este cliente.'}
+                </div>
+              ) : historial.map(i => (
+                <article key={i.id} className="crm-hist-item">
+                  <div className="crm-hist-meta">
+                    <span className="crm-hist-emoji">{L.tipo(i.tipo)?.emoji}</span>
+                    <span className="crm-hist-tipo">{L.etiquetaTipo(i.tipo)}</span>
+                    <span className="td-muted mono">{window.fmt.date(i.fecha)}</span>
+                    {L.etiquetaResultado(i.resultado) && <span className="crm-hist-resultado">{L.etiquetaResultado(i.resultado)}</span>}
+                    {i.cotizacion_codigo && <CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={crmIrACotizacion}/>}
+                    {i.vendedor && <span className="td-muted">· {i.vendedor}</span>}
+                  </div>
+                  {i.notas
+                    ? <p className="crm-hist-notas">{i.notas}</p>
+                    : <p className="crm-hist-notas td-muted">Sin notas</p>}
+                  {(i.proxima_fecha || i.proxima_accion) && (
+                    <div className="crm-hist-prox">
+                      <span>Próximo seguimiento{i.proxima_fecha ? `: ${window.fmt.date(i.proxima_fecha)}` : ':'}</span>
+                      {i.proxima_accion && <span>{i.proxima_accion}</span>}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <div className="card-body crm-form crm-registro-form">
           {/* Cliente */}
           {cliente ? (
             <div className="crm-cliente-sel">
@@ -279,19 +355,6 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
 
           {fichaError && <div className="crm-error">{fichaError}</div>}
 
-          {ultimas.length > 0 && (
-            <div className="crm-ultimas">
-              {ultimas.map(i => (
-                <div key={i.id} className="crm-ultima">
-                  <span>{L.tipo(i.tipo)?.emoji}</span>
-                  <span className="td-muted mono">{window.fmt.date(i.fecha)}</span>
-                  <span className="truncate">{L.etiquetaResultado(i.resultado)}{i.resultado && i.notas ? ' — ' : ''}{i.notas}</span>
-                  <CrmFolioCotizacion folio={i.cotizacion_codigo} onClick={crmIrACotizacion}/>
-                </div>
-              ))}
-            </div>
-          )}
-
           {/* Cotización (solo si no viene ya ligada desde Cotizaciones o un seguimiento con folio) */}
           {cliente && !cotizacion && (
             <div className="field">
@@ -328,18 +391,13 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
           </div>
 
           <div className="field">
-            <label className="field-label">Resultado <span className="td-muted">(opcional)</span></label>
-            <CrmChips opciones={L.RESULTADOS} valor={form.resultado} onChange={v => set('resultado', v)}/>
-          </div>
-
-          <div className="field">
-            <label className="field-label">Notas <span className="td-muted">(opcional)</span></label>
-            <textarea ref={notasRef} className="input crm-textarea" rows={3} maxLength={L.MAX_NOTAS}
+            <label className="field-label">Notas <span className="crm-req" title="Obligatorio">*</span></label>
+            <textarea ref={notasRef} className="input crm-textarea" rows={3} maxLength={L.MAX_NOTAS} required
               value={form.notas} onChange={e => set('notas', e.target.value)} placeholder="¿Qué pasó? Acuerdos, objeciones, datos útiles…"/>
           </div>
 
           <div className="field">
-            <label className="field-label">Próximo seguimiento <span className="td-muted">(opcional)</span></label>
+            <label className="field-label">Próximo seguimiento <span className="crm-req" title="Obligatorio">*</span></label>
             <div className="crm-chips">
               {L.ATAJOS_FECHA.map(a => {
                 const f = L.sumarDias(hoy, a.dias);
@@ -348,13 +406,11 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
                     onClick={() => set('proxima_fecha', form.proxima_fecha === f ? '' : f)}>{a.label}</button>
                 );
               })}
-              <input type="date" className="input crm-date" min={hoy} value={form.proxima_fecha} onChange={e => set('proxima_fecha', e.target.value)}/>
+              <input type="date" className="input crm-date" min={hoy} value={form.proxima_fecha} required onChange={e => set('proxima_fecha', e.target.value)}/>
               {form.proxima_fecha && <button type="button" className="crm-chip" onClick={() => set('proxima_fecha', '')}>Ninguno</button>}
             </div>
-            {form.proxima_fecha && (
-              <input className="input" style={{ marginTop: 8 }} maxLength={255} value={form.proxima_accion}
-                onChange={e => set('proxima_accion', e.target.value)} placeholder="Próxima acción (ej. enviar cotización)"/>
-            )}
+            <input className="input" style={{ marginTop: 8 }} maxLength={255} value={form.proxima_accion}
+              onChange={e => set('proxima_accion', e.target.value)} placeholder="Próxima acción (opcional, ej. enviar cotización)"/>
           </div>
 
           <div className="field">
@@ -367,6 +423,7 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
           </div>
 
           {error && <div className="crm-error">{error}</div>}
+          </div>
         </div>
 
         <div className="card-footer">

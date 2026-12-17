@@ -681,6 +681,20 @@ const api = {
   async meliStockQuitarMultiplicador(id_meli) {
     return tryFetch(`/zeutica/meli-stock/multiplicadores/${encodeURIComponent(id_meli)}`, { method: 'DELETE' });
   },
+  // Mapeo publicación MeLi → SKU (tabla publicaciones_meli que consulta el job en mapa_db).
+  async meliStockAgregarPublicacion(id_meli, sku) {
+    return tryFetch('/zeutica/meli-stock/publicaciones', { method: 'POST', body: JSON.stringify({ id_meli, sku }) });
+  },
+  async meliStockEditarPublicacion(id_meli, sku) {
+    return tryFetch(`/zeutica/meli-stock/publicaciones/${encodeURIComponent(id_meli)}`, { method: 'PUT', body: JSON.stringify({ sku }) });
+  },
+  async meliStockQuitarPublicacion(id_meli) {
+    return tryFetch(`/zeutica/meli-stock/publicaciones/${encodeURIComponent(id_meli)}`, { method: 'DELETE' });
+  },
+  // texto = una línea por publicación con "MLM... SKU" (o "SKU MLM..."); no pisa asignaciones existentes.
+  async meliStockImportarPublicaciones(texto) {
+    return tryFetch('/zeutica/meli-stock/publicaciones/lote', { method: 'POST', body: JSON.stringify({ texto }) });
+  },
   // Promociones MeLi en vivo (reemplaza al webhook n8n; con sesión).
   async promocionesMeli(forzar = false) {
     return tryFetch(`/zeutica/meli/promociones${forzar ? '?forzar=true' : ''}`, { method: 'GET' });
@@ -958,8 +972,8 @@ const api = {
   async crmClientes(params = {}) {
     return listaConError(await tryFetch(`/zeutica/crm/clientes${window.crmLogica.queryString(params)}`));
   },
-  async crmCliente(id) {
-    return tryFetch(`/zeutica/crm/clientes/${encodeURIComponent(id)}`);
+  async crmCliente(id, filtros = {}) {
+    return tryFetch(`/zeutica/crm/clientes/${encodeURIComponent(id)}${window.crmLogica.queryString(filtros)}`);
   },
   async crmRegistrarInteraccion(payload) {
     return tryFetch('/zeutica/crm/interacciones', { method: 'POST', body: JSON.stringify(payload) });

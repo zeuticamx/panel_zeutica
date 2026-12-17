@@ -33,3 +33,14 @@
 .mst-edit .input { width: 80px; }
 .mst-vacio { padding: 20px; }
 .mst-aviso { margin-top: 16px; }
+
+/* Mapeo publicación MeLi → SKU */
+.mst-publicaciones { margin-top: 16px; }
+.mst-pub-herramientas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 260px; justify-content: flex-end; }
+.mst-publicaciones .mst-agregar .field { flex: 1 1 200px; }
+.mst-lote { padding: 0 20px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mst-lote-texto { width: 100%; min-height: 96px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; resize: vertical; }
+.mst-lote-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mst-lote-res { padding: 10px 12px; border-radius: 6px; background: var(--bg-2, rgba(128,128,128,.08)); font-size: 12px; }
+.mst-lote-res ul { margin: 6px 0 0; padding-left: 18px; }
+.mst-lote-res li { margin: 2px 0; overflow-wrap: anywhere; }

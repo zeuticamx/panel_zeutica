@@ -13,6 +13,19 @@
     return String(valor == null ? '' : valor).trim().toUpperCase();
   }
 
+  // SKU del catálogo: se recorta, sin cambiar mayúsculas (el backend lo resuelve al canónico de productos).
+  function normalizarSku(valor) {
+    return String(valor == null ? '' : valor).trim();
+  }
+
+  // '' si es válido; si no, el motivo. Que exista en productos lo valida el backend (422).
+  function validarSku(valor) {
+    const sku = normalizarSku(valor);
+    if (!sku) return 'Escribe el SKU del producto';
+    if (sku.length > 50) return 'El SKU no puede tener más de 50 caracteres';
+    return '';
+  }
+
   // '' si es válido; si no, el motivo.
   function validarId(valor) {
     const id = normalizarId(valor);
@@ -125,14 +138,22 @@
     return `${etiqueta}: ${ant} → ${fila.valor_nuevo}`;
   }
 
-  // Filtro por texto sobre código, SKU y nota (sin acentos ni mayúsculas).
+  // Filtro por texto sobre código, SKU, nombre del producto y nota (sin acentos ni mayúsculas).
   function sinAcentos(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   }
   function filtrar(lista, q) {
     const t = sinAcentos(q).trim();
     if (!t) return lista || [];
-    return (lista || []).filter(x => [x.id_meli, x.sku, x.nota].some(c => sinAcentos(c).includes(t)));
+    return (lista || []).filter(x => [x.id_meli, x.sku, x.nombre, x.nota].some(c => sinAcentos(c).includes(t)));
+  }
+
+  // Líneas útiles del alta masiva (ignora vacías y las que empiezan con #, igual que el backend).
+  function contarLineasLote(texto) {
+    return String(texto == null ? '' : texto)
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l && !l.startsWith('#')).length;
   }
 
   // ¿Ya está en la lista? (para avisar antes de enviar; el backend responde 409 igual).
@@ -162,11 +183,11 @@
 
   const mod = {
     MULT_MIN, MULT_MAX,
-    normalizarId, validarId, validarMultiplicador, validarHora,
+    normalizarId, normalizarSku, validarId, validarSku, validarMultiplicador, validarHora,
     PCT_MIN, PCT_MAX, MINIMO_MIN, MINIMO_MAX, REGLAS_DEFECTO, CAMPOS_REGLAS, ETIQUETAS_REGLAS,
     validarPorcentaje, validarMinimo, reglasAFormulario, validarReglas, armarCambioReglas,
     publicado, ejemploReglas, textoAuditoria,
-    filtrar, yaEnLista, estadoJob, textoCorrida,
+    filtrar, contarLineasLote, yaEnLista, estadoJob, textoCorrida,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = mod;
   else root.meliStockLogica = mod;

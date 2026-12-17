@@ -338,6 +338,191 @@ function MstMultiplicadores({ lista, enAmbas, ocupado, onGuardar, onQuitar }) {
   );
 }
 
+// ---- Tarjeta de publicaciones y su SKU (tabla publicaciones_meli que consulta el job) ----
+// El job busca aquí el SKU de cada publicación activa (mapa_db) para leer productos.stock_bodega.
+function MstPublicaciones({ lista, productos, ocupado, onAgregar, onEditar, onQuitar, onImportar }) {
+  const L = window.meliStockLogica;
+  const [id, setId] = mst_uS('');
+  const [sku, setSku] = mst_uS('');
+  const [q, setQ] = mst_uS('');
+  const [error, setError] = mst_uS('');
+  const [edit, setEdit] = mst_uS(null);   // { id_meli, valor, error }
+  const [masivo, setMasivo] = mst_uS(false);
+  const [lote, setLote] = mst_uS('');
+  const [errorLote, setErrorLote] = mst_uS('');
+  const [resultado, setResultado] = mst_uS(null);
+  const visibles = mst_uM(() => L.filtrar(lista, q), [lista, q]);
+  const lineasLote = mst_uM(() => L.contarLineasLote(lote), [lote]);
+
+  const agregar = async () => {
+    const motivo = L.validarId(id) || L.validarSku(sku) ||
+      (L.yaEnLista(lista, id) ? 'Ese código ya está asignado; edítalo en la tabla' : '');
+    setError(motivo);
+    if (motivo) return;
+    const msg = await onAgregar(L.normalizarId(id), L.normalizarSku(sku));
+    if (msg) setError(msg); else { setId(''); setSku(''); }
+  };
+
+  const guardarEdicion = async () => {
+    const motivo = L.validarSku(edit.valor);
+    if (motivo) { setEdit(e => ({ ...e, error: motivo })); return; }
+    const msg = await onEditar(edit.id_meli, L.normalizarSku(edit.valor));
+    if (msg) setEdit(e => ({ ...e, error: msg })); else setEdit(null);
+  };
+
+  const importar = async () => {
+    if (!lineasLote) { setErrorLote('Pega al menos una línea con código de MeLi y SKU'); return; }
+    setErrorLote('');
+    const r = await onImportar(lote);
+    if (!r.ok) { setErrorLote(r.error || 'No se pudo importar'); return; }
+    setResultado(r.data);
+    setLote('');
+  };
+
+  return (
+    <div className="card mst-publicaciones">
+      <datalist id="mst-skus">
+        {(productos || []).map(p => <option key={p.sku} value={p.sku}>{p.nombre}</option>)}
+      </datalist>
+      <div className="card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <h3 className="card-title">Publicaciones y SKU · {lista.length}</h3>
+          <p className="card-subtitle" style={{ fontSize: 11 }}>
+            Aquí busca el job: cada código de publicación se cruza con su SKU para leer el stock de bodega.
+            Un SKU puede tener varias publicaciones; una publicación solo un SKU. Aplican desde la siguiente corrida.
+          </p>
+        </div>
+        <div className="mst-pub-herramientas">
+          <div className="input-group" style={{ maxWidth: 220, flex: 1 }}>
+            <span className="input-group-icon"><Icon name="search" size={14}/></span>
+            <input className="input" placeholder="Buscar código, SKU o producto..." value={q} onChange={e => setQ(e.target.value)}/>
+          </div>
+          <button className="btn btn-ghost btn-sm" aria-expanded={masivo}
+            onClick={() => { setMasivo(m => !m); setErrorLote(''); }}>
+            {masivo ? 'Ocultar alta masiva' : 'Alta masiva'}
+          </button>
+        </div>
+      </div>
+      <div className="mst-agregar">
+        <div className="field">
+          <label className="field-label">Código de MeLi</label>
+          <input className="input mono" placeholder="MLM1234567890" value={id} disabled={ocupado}
+            onChange={e => { setId(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') agregar(); }}/>
+        </div>
+        <div className="field">
+          <label className="field-label">SKU del producto</label>
+          <input className="input mono" list="mst-skus" placeholder="SKU-123" value={sku} disabled={ocupado}
+            onChange={e => { setSku(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') agregar(); }}/>
+        </div>
+        <button className="btn btn-primary btn-sm" disabled={ocupado} onClick={agregar}><Icon name="plus" size={13}/> Asignar</button>
+      </div>
+      {error && <div className="mst-error"><div className="crm-error">{error}</div></div>}
+      {masivo && (
+        <div className="mst-lote">
+          <div className="field">
+            <label className="field-label">Una línea por publicación: código de MeLi y SKU</label>
+            <textarea className="input mst-lote-texto" rows={4} spellCheck={false} disabled={ocupado}
+              placeholder={'MLM1234567890 ABC-1\nMLM0987654321 ABC-2'}
+              value={lote} onChange={e => { setLote(e.target.value); setErrorLote(''); setResultado(null); }}/>
+          </div>
+          <div className="mst-lote-acciones">
+            <button className="btn btn-primary btn-sm" disabled={ocupado || !lineasLote} onClick={importar}>
+              <Icon name="plus" size={13}/> Importar {lineasLote > 0 ? `${lineasLote} línea${lineasLote === 1 ? '' : 's'}` : ''}
+            </button>
+            <span className="td-muted" style={{ fontSize: 11 }}>
+              No cambia las asignaciones existentes: los códigos ya asignados se omiten con su motivo.
+              Acepta «MLM SKU» o «SKU MLM»; las líneas vacías o con # se ignoran.
+            </span>
+          </div>
+          {errorLote && <div className="crm-error">{errorLote}</div>}
+          {resultado && (
+            <div className="mst-lote-res">
+              <div>
+                <strong>{resultado.resumen?.agregadas || 0}</strong> agregada(s); {resultado.resumen?.omitidas || 0} omitida(s).
+                <button className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => setResultado(null)}>Cerrar</button>
+              </div>
+              {resultado.omitidas && resultado.omitidas.length > 0 && (
+                <ul>
+                  {resultado.omitidas.slice(0, 30).map(o => (
+                    <li key={`${o.linea}-${o.texto}`}>Línea {o.linea}: <span className="mono">{o.texto}</span> — {o.motivo}</li>
+                  ))}
+                  {resultado.omitidas.length > 30 && <li>… y {resultado.omitidas.length - 30} más.</li>}
+                </ul>
+              )}
+              {resultado.agregadas && resultado.agregadas.some(a => a.advertencia) && (
+                <ul>
+                  {resultado.agregadas.filter(a => a.advertencia).slice(0, 20).map(a => (
+                    <li key={a.id_meli}>Aviso {a.id_meli} ({a.sku}): {a.advertencia}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Publicación</th><th>SKU</th><th>Producto</th><th className="td-right">Acciones</th></tr></thead>
+          <tbody>
+            {lista.length === 0 && (
+              <tr><td colSpan={4}>
+                <div className="empty mst-vacio">
+                  <div className="empty-icon"><Icon name="box"/></div>
+                  <div>Ninguna publicación asignada</div>
+                  <div className="empty-detail">Sin asignaciones el job no encuentra stock para ninguna publicación. Agrega el código de MeLi y su SKU (o usa «Alta masiva»).</div>
+                </div>
+              </td></tr>
+            )}
+            {lista.length > 0 && visibles.length === 0 && (
+              <tr><td colSpan={4} className="td-muted">Ninguna coincide con la búsqueda.</td></tr>
+            )}
+            {visibles.map(f => {
+              const editando = edit && edit.id_meli === f.id_meli;
+              const avisos = [];
+              if (f.ignorado) avisos.push('en ignorados (no se le publica stock)');
+              if (f.multiplicador) avisos.push(`multiplicador ×${f.multiplicador}`);
+              if (f.eliminado) avisos.push('producto eliminado');
+              return (
+                <tr key={f.id_meli}>
+                  <td>
+                    <div className="mst-id">{f.id_meli}</div>
+                    <div className="mst-sub">{avisos.length ? avisos.join(' · ') : 'Activa para el job'}</div>
+                  </td>
+                  <td>
+                    {editando ? (
+                      <div className="mst-edit">
+                        <input className="input mono" list="mst-skus" autoFocus value={edit.valor} disabled={ocupado}
+                          onChange={e => setEdit(x => ({ ...x, valor: e.target.value, error: '' }))}
+                          onKeyDown={e => { if (e.key === 'Enter') guardarEdicion(); if (e.key === 'Escape') setEdit(null); }}/>
+                        <button className="btn btn-primary btn-icon btn-sm" title="Guardar" disabled={ocupado} onClick={guardarEdicion}><Icon name="check" size={13}/></button>
+                        <button className="btn btn-ghost btn-icon btn-sm" title="Cancelar" disabled={ocupado} onClick={() => setEdit(null)}><Icon name="x" size={13}/></button>
+                      </div>
+                    ) : <span className="mono" style={{ fontWeight: 600 }}>{f.sku}</span>}
+                    {editando && edit.error && <div className="crm-error" style={{ marginTop: 6 }}>{edit.error}</div>}
+                  </td>
+                  <td>
+                    <div>{f.nombre || 'Sin producto en el catálogo'}</div>
+                    <div className="mst-sub">
+                      {f.stock_bodega == null ? '—' : `${f.stock_bodega} en bodega`}
+                      {f.eliminado ? ' · eliminado' : ''}
+                    </div>
+                  </td>
+                  <td className="td-right">
+                    <button className="btn btn-ghost btn-icon btn-sm" title="Cambiar SKU" disabled={ocupado}
+                      onClick={() => setEdit({ id_meli: f.id_meli, valor: f.sku, error: '' })}><Icon name="edit" size={13}/></button>
+                    <button className="btn btn-ghost btn-icon btn-sm" title="Quitar asignación" disabled={ocupado}
+                      onClick={() => onQuitar(f)}><Icon name="trash" size={13}/></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function PageMeliStock({ user }) {
   const L = window.meliStockLogica;
   const toast = window.useToast();
@@ -350,7 +535,17 @@ function PageMeliStock({ user }) {
   const [ejecutando, setEjecutando] = mst_uS(false);
   const [hora, setHora] = mst_uS('');
   const [errorHora, setErrorHora] = mst_uS('');
+  const [productos, setProductos] = mst_uS([]);      // catálogo para el datalist de SKU (si falla, queda vacío)
   const reqRef = mst_uR(0);                          // descarta respuestas viejas
+
+  mst_uE(() => {
+    let vivo = true;
+    (async () => {
+      const r = await window.api.productos();
+      if (vivo && r.ok && Array.isArray(r)) setProductos(Array.from(r));
+    })();
+    return () => { vivo = false; };
+  }, []);
 
   const cargar = mst_uC(async (silencioso = false) => {
     const id = ++reqRef.current;
@@ -427,6 +622,26 @@ function PageMeliStock({ user }) {
     `¿Quitar el multiplicador ×${f.multiplicador} de ${f.id_meli}? La publicación volverá a usar 1.`,
     () => escribir(() => window.api.meliStockQuitarMultiplicador(f.id_meli), 'Multiplicador quitado').then(msg => { if (msg) toast.error('No se pudo quitar', msg); }),
   );
+
+  const quitarPublicacion = (f) => askConfirm(
+    `¿Quitar la asignación de ${f.id_meli} (SKU ${f.sku})? El job dejará de publicarle stock y la reportará como sin SKU.`,
+    () => escribir(() => window.api.meliStockQuitarPublicacion(f.id_meli), 'Asignación quitada').then(msg => { if (msg) toast.error('No se pudo quitar', msg); }),
+  );
+
+  const importarPublicaciones = async (texto) => {
+    setOcupado(true);
+    const r = await window.api.meliStockImportarPublicaciones(texto);
+    setOcupado(false);
+    if (r.ok) {
+      const s = r.data?.resumen || {};
+      toast.success(`${s.agregadas || 0} publicación(es) agregada(s)`,
+        s.omitidas ? `${s.omitidas} omitida(s): revisa el detalle abajo` : '');
+      cargar(true);
+      return { ok: true, data: r.data };
+    }
+    if (r.status === 404 || r.status === 409) { toast.warn('La lista cambió', r.detalle || r.error); cargar(true); }
+    return { ok: false, error: r.detalle || r.error || 'No se pudo importar' };
+  };
 
   const estado = L.estadoJob(cfg);
   const esGerencia = (window.AppShell?.GERENCIA_USERS || []).includes(user);   // solo oculta; el backend da 403 igual
@@ -529,6 +744,14 @@ function PageMeliStock({ user }) {
               tiene{enAmbas.length === 1 ? '' : 'n'} multiplicador ({enAmbas.join(', ')}). El ignorado gana: el multiplicador no se usa mientras siga ignorada.
             </div>
           )}
+
+          {Array.isArray(cfg.publicaciones)
+            ? <MstPublicaciones lista={cfg.publicaciones} productos={productos} ocupado={ocupado}
+                onAgregar={(idMeli, sku) => escribir(() => window.api.meliStockAgregarPublicacion(idMeli, sku), 'Publicación asignada')}
+                onEditar={(idMeli, sku) => escribir(() => window.api.meliStockEditarPublicacion(idMeli, sku), 'SKU actualizado')}
+                onQuitar={quitarPublicacion}
+                onImportar={importarPublicaciones}/>
+            : <div className="zt-aviso mst-aviso">El servidor aún no expone el mapeo de publicaciones a SKU: actualiza la API para poder editarlo.</div>}
 
           <div className="mst-grid">
             <MstIgnorados lista={cfg.ignorados || []} enAmbas={enAmbas} ocupado={ocupado}

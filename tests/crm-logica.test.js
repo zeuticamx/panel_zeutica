@@ -41,6 +41,24 @@ test('validarInteraccion rechaza compromiso en el pasado y notas largas', () => 
   assert.match(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', etapa: 'rara' }, HOY), /Etapa/);
 });
 
+test('la etapa Seguimiento a cotización es válida y va después de Cotizado', () => {
+  assert.equal(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', etapa: 'seg_cotizacion' }, HOY), null);
+  const claves = crm.ETAPAS.map(e => e.key);
+  assert.equal(claves.indexOf('seg_cotizacion'), claves.indexOf('cotizado') + 1);
+  assert.equal(crm.etiquetaEtapa('seg_cotizacion'), 'Seguimiento a cotización');
+});
+
+test('validarInteraccionRegistro exige notas y próximo seguimiento (el panel los hace obligatorios)', () => {
+  const base = { cliente_id: 1, tipo: 'llamada', notas: 'Habló de precios', proxima_fecha: '2026-10-05' };
+  assert.equal(crm.validarInteraccionRegistro(base, HOY), null);
+  assert.match(crm.validarInteraccionRegistro({ ...base, notas: '   ' }, HOY), /notas/i);
+  assert.match(crm.validarInteraccionRegistro({ ...base, notas: '' }, HOY), /notas/i);
+  assert.match(crm.validarInteraccionRegistro({ ...base, proxima_fecha: '' }, HOY), /próximo seguimiento/i);
+  assert.match(crm.validarInteraccionRegistro({ ...base, proxima_fecha: '2026-09-30' }, HOY), /pasado/);
+  // La validación general (app móvil) sigue aceptando notas y fecha vacías.
+  assert.equal(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada' }, HOY), null);
+});
+
 test('fechas locales: sumarDias cruza meses y hoyISO no usa UTC', () => {
   assert.equal(crm.sumarDias('2026-09-29', 3), '2026-10-02');
   assert.equal(crm.sumarDias('2026-12-31', 1), '2027-01-01');
