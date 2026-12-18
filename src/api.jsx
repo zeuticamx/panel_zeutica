@@ -360,6 +360,35 @@ const api = {
   async productos() {
     return listaConError(await tryFetch('/zeutica/productos'));
   },
+  async ventasSinDescontar() {
+    return tryFetch('/zeutica/ventas-sin-descontar');
+  },
+  async ventasSinDescontarProductos(q = '') {
+    return tryFetch(`/zeutica/ventas-sin-descontar/productos${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  },
+  async ventasSinDescontarEquivalencias() {
+    return tryFetch('/zeutica/ventas-sin-descontar/equivalencias');
+  },
+  async ventasSinDescontarPreview(payload) {
+    return tryFetch('/zeutica/ventas-sin-descontar/preview', {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+  },
+  async ventasSinDescontarAprobar(payload) {
+    return tryFetch('/zeutica/ventas-sin-descontar/aprobar', {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+  },
+  async ventasSinDescontarEditarEquivalencia(id, payload) {
+    return tryFetch(`/zeutica/ventas-sin-descontar/equivalencias/${encodeURIComponent(id)}`, {
+      method: 'PUT', body: JSON.stringify(payload),
+    });
+  },
+  async ventasSinDescontarDesactivarEquivalencia(id) {
+    return tryFetch(`/zeutica/ventas-sin-descontar/equivalencias/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
   async clientes() {
     return listaConError(await tryFetch('/zeutica/clientes'));
   },

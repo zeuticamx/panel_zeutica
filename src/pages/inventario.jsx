@@ -235,6 +235,7 @@ function PageInventario({ user }) {
           <button className="btn btn-ghost btn-sm" disabled={subiendoStock || stockSubidoHoy} title={stockSubidoHoy ? 'Ya se publicó hoy' : 'Publicar stock a MeLi'} onClick={publicarStock}>
             <Icon name="refresh" size={13}/> {subiendoStock ? 'Publicando...' : (stockSubidoHoy ? 'Stock MeLi al día' : 'Stock Meli')}
           </button>
+          <InventarioVentasSinDescontar askConfirm={askConfirm} onAprobado={recargarProductos}/>
           <button className={`btn btn-sm ${vista === 'movimientos' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setVista(v => v === 'movimientos' ? 'inventario' : 'movimientos')}>
             <Icon name="clock" size={13}/> Movimientos
           </button>
