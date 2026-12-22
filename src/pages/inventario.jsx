@@ -89,6 +89,75 @@ function InventarioEliminados({ askConfirm, onRestaurado }) {
   );
 }
 
+// Opciones de la hoja de inventario físico (PDF con casillas). Usa los filtros en pantalla.
+function InventarioHojaModal({ filtrados, q, cat, stockFilter, onClose }) {
+  const toast = window.useToast();
+  const [agrupar, setAgrupar] = inv_uS('sku');
+  const [ciego, setCiego] = inv_uS(false);
+  const [generando, setGenerando] = inv_uS(false);
+  const [error, setError] = inv_uS(null);
+  const filtros = window.hojaInventario.describirFiltros({ q, cat, stockFilter });
+
+  inv_uE(() => {
+    const alTeclear = (e) => { if (e.key === 'Escape' && !generando) onClose(); };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [generando]);
+
+  const generar = async () => {
+    setGenerando(true);
+    setError(null);
+    const r = await window.api.inventarioHojaPdf(
+      window.hojaInventario.armarPeticion({ filtrados, q, cat, stockFilter, agrupar, ciego }));
+    setGenerando(false);
+    if (!r.ok) { setError(r.detalle || r.error || 'No se pudo generar el PDF'); return; }
+    const url = URL.createObjectURL(r.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.nombre || 'inventario-fisico.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast.success('Hoja de inventario generada', a.download);
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!generando) onClose(); }}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="card-header">
+          <h3 className="card-title">Hoja de inventario (PDF)</h3>
+          <button className="btn btn-ghost btn-sm btn-icon" disabled={generando} onClick={onClose}><Icon name="x" size={14}/></button>
+        </div>
+        <div className="card-body" style={{ display: 'grid', gap: 14 }}>
+          <p className="td-muted" style={{ fontSize: 13 }}>
+            {filtros ? `${filtrados.length} productos · ${filtros}` : 'Todo el inventario'}. Solo stock de bodega.
+          </p>
+          <div className="field">
+            <label className="field-label">Agrupar</label>
+            <select className="select" value={agrupar} disabled={generando} onChange={e => setAgrupar(e.target.value)}>
+              <option value="sku">Por SKU (cada producto con sus ubicaciones)</option>
+              <option value="ubicacion">Por ubicación (recorrido de bodega)</option>
+            </select>
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+            <input type="checkbox" checked={ciego} disabled={generando} onChange={e => setCiego(e.target.checked)}/>
+            Conteo ciego (ocultar las cantidades del sistema)
+          </label>
+          {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
+        </div>
+        <div className="card-footer">
+          <button className="btn btn-ghost btn-sm" disabled={generando} onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary btn-sm" disabled={generando} onClick={generar}>
+            {generando ? <span className="spinner"/> : (error ? 'Reintentar' : 'Descargar PDF')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PageInventario({ user }) {
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
@@ -106,6 +175,7 @@ function PageInventario({ user }) {
   const [expandedSkus, setExpandedSkus] = inv_uS({});
   const [ubicCache, setUbicCache] = inv_uS({});
   const [vista, setVista] = inv_uS('inventario');
+  const [showHoja, setShowHoja] = inv_uS(false);
   const [subiendoStock, setSubiendoStock] = inv_uS(false);
   const [stockSubidoHoy, setStockSubidoHoy] = inv_uS(false);
 
@@ -245,6 +315,13 @@ function PageInventario({ user }) {
             </button>
           )}
           <button className="btn btn-secondary btn-sm" onClick={() => exportarInventarioCSV(filtered, verCosto)}><Icon name="download" size={13}/> Exportar</button>
+          {vista === 'inventario' && (
+            <button className="btn btn-secondary btn-sm" disabled={loading || filtered.length === 0}
+              title={filtered.length === 0 ? 'No hay productos con estos filtros' : 'PDF con casillas para contar a mano'}
+              onClick={() => setShowHoja(true)}>
+              <Icon name="ok" size={13}/> Hoja de inventario (PDF)
+            </button>
+          )}
           {window.AppShell.GERENCIA_USERS?.includes(user) && <button className="btn btn-primary btn-sm" onClick={() => setShowNew(true)}><Icon name="plus" size={13}/> Nuevo producto</button>}
         </div>
       </div>
@@ -343,6 +420,10 @@ function PageInventario({ user }) {
           </table>
         </div>
       </div>
+
+      {showHoja && (
+        <InventarioHojaModal filtrados={filtered} q={q} cat={cat} stockFilter={stockFilter} onClose={() => setShowHoja(false)}/>
+      )}
 
       {editProduct && (
         <div className="modal-backdrop" onClick={() => setEditProduct(null)}>

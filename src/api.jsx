@@ -825,14 +825,19 @@ const api = {
     return tryFetch('/zeutica/anaqueles/disposicion', { method: 'PUT', body: JSON.stringify(payload) });
   },
   // Descarga binaria de un archivo (mismo patrón que generaCotizacion: tryFetch solo sirve JSON).
-  // Éxito: { ok, blob, nombre }.
-  async descargarBinario(ruta, nombreDefault) {
-    const segundos = 30;
+  // Éxito: { ok, blob, nombre }. `cuerpo` (opcional) convierte la descarga en POST con JSON.
+  async descargarBinario(ruta, nombreDefault, { cuerpo: enviar, segundos = 30 } = {}) {
+    const metodo = enviar === undefined ? 'GET' : 'POST';
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), segundos * 1000);
     try {
       const authHeader = api.token ? { Authorization: `Bearer ${api.token}` } : {};
-      const res = await fetch(`${API_BASE}${ruta}`, { signal: ctrl.signal, headers: { ...authHeader } });
+      const res = await fetch(`${API_BASE}${ruta}`, {
+        method: metodo,
+        signal: ctrl.signal,
+        headers: { ...authHeader, ...(metodo === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+        ...(metodo === 'POST' ? { body: JSON.stringify(enviar) } : {}),
+      });
       if (!res.ok) {
         let texto = '';
         try { texto = await res.text(); } catch {}
@@ -842,7 +847,7 @@ const api = {
         return registrarError({
           ok: false, status: res.status,
           error: delServidor ? `HTTP ${res.status}: ${delServidor}` : `HTTP ${res.status} ${res.statusText || ''}`.trim(),
-          detalle: delServidor, cuerpo, texto: recortar(texto), metodo: 'GET', ruta, live: true,
+          detalle: delServidor, cuerpo, texto: recortar(texto), metodo, ruta, live: true,
         });
       }
       const blob = await res.blob();
@@ -856,11 +861,16 @@ const api = {
         error: abortado
           ? `Sin respuesta en ${segundos}s (timeout).`
           : `Sin conexión con el servidor: ${err.message}`,
-        detalle: err.message, cuerpo: null, texto: '', metodo: 'GET', ruta, live: false,
+        detalle: err.message, cuerpo: null, texto: '', metodo, ruta, live: false,
       });
     } finally {
       clearTimeout(t);
     }
+  },
+  // PDF de inventario físico con casillas para palomear.
+  async inventarioHojaPdf(peticion) {
+    return api.descargarBinario('/zeutica/inventario/hoja-conteo', 'inventario-fisico.pdf',
+      { cuerpo: peticion, segundos: 60 });
   },
   // Excel de conteo cíclico.
   async ubicacionesReporteConteo(sku) {
