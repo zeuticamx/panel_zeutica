@@ -116,6 +116,11 @@ function PageFull() {
                 <option>Mercado Libre FULL</option>
                 <option>Amazon FBA</option>
               </select>
+              {destino !== 'Cleanest Choice' && (
+                <div className="td-muted" style={{ fontSize: 12, marginTop: 4 }}>
+                  También se descuenta la tarjeta «{destino === 'Amazon FBA' ? 'Piso FBA' : 'Piso FULL'}» del SKU en Ubicaciones; debe tener piezas suficientes.
+                </div>
+              )}
             </div>
             <div className="field">
               <label className="field-label">SKU</label>

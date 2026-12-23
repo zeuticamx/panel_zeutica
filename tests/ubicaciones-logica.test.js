@@ -115,9 +115,10 @@ test('validarTraspaso exige origen, destino distinto y stock suficiente', () => 
 });
 
 test('esOficina reconoce variantes (0ficina, OFICINA, acentos, espacios)', () => {
-  for (const w of ['Oficina', '0ficina', 'OFICINA', ' oficina ', 'Ofícina', 'Of1cina', 'OFIC1NA', 'ofi-cina'])
+  for (const w of ['Oficina', '0ficina', 'OFICINA', ' oficina ', 'Ofícina', 'Of1cina', 'OFIC1NA', 'ofi-cina',
+    'ofcina', 'ofisina', 'oficna', 'OFIZINA', 'officina', '0fsina'])
     assert.equal(ubi.esOficina(w), true, w);
-  for (const w of ['A1-03', 'Oficina 2', 'Ofic', '', null, undefined, 'Bodega'])
+  for (const w of ['A1-03', 'Oficina 2', 'Ofic', 'Oficio', 'Oficin', 'Ficina', '', null, undefined, 'Bodega'])
     assert.equal(ubi.esOficina(w), false, String(w));
 });
 
@@ -125,4 +126,14 @@ test('una tarjeta Oficina en negativo cuenta como negativa; en otras celdas sigu
   assert.equal(ubi.calcularTotalPiezas(-3, 'X', '0ficina'), -3);
   assert.equal(ubi.calcularTotalPiezas(-3, 'X', 'A1-03'), 0);
   assert.equal(ubi.sumarTotalPiezas([{ cantidad: 5, warehouse_id: 'A1' }, { cantidad: -2, warehouse_id: 'OFICINA' }], 'X'), 48);
+});
+
+test('Piso FULL / FBA: se reconocen variantes y cuentan piezas', () => {
+  const L = require('../src/ubicaciones-logica.js');
+  for (const w of ['Piso FULL', 'piso full', 'pisofull', ' PISO-Full ', 'P1so FU11']) assert.strictEqual(L.tipoPiso(w), 'full', w);
+  for (const w of ['PISOfba', 'Piso FBA']) assert.strictEqual(L.tipoPiso(w), 'fba', w);
+  for (const w of ['Piso', 'FULL', 'Piso FULL 2', 'Oficina', 'A1-03', null]) assert.strictEqual(L.tipoPiso(w), null, String(w));
+  assert.strictEqual(L.calcularTotalPiezas(30, 'GEL', 'Piso FULL'), 30);
+  assert.strictEqual(L.esSuelta('Oficina'), true);
+  assert.strictEqual(L.esSuelta('A1'), false);
 });

@@ -12,15 +12,30 @@
   };
 
   // Regla: en la ubicación "Oficina" la cantidad se multiplica por 1. El reconocimiento es tolerante
-  // (Oficina, 0ficina, OFICINA, ' oficina ', Ofícina…): ESPEJO de servicios/oficina_logica.py.
+  // (Oficina, 0ficina, ' oficina ', Ofícina, ofcina, ofisina, officina…): ESPEJO de servicios/oficina_logica.py.
   function esOficina(warehouseId) {
     const t = String(warehouseId ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
       .replace(/[^a-z0-9]/g, '').replace(/[01l4]/g, (c) => ({ 0: 'o', 1: 'i', l: 'i', 4: 'a' }[c]));
-    return t === 'oficina';
+    return /^o+f+i*[csz]+i*n+a+$/.test(t);
+  }
+
+  // «Piso FULL» / «Piso FBA» (de ahí descuentan los traspasos) también cuentan piezas sueltas.
+  // ESPEJO de tipo_piso() en servicios/piso_logica.py. Devuelve 'full', 'fba' o null.
+  function tipoPiso(warehouseId) {
+    const t = String(warehouseId ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const m = /^p[i1l]s[o0](fu[l1i]{2}|fba)$/.exec(t);
+    if (!m) return null;
+    return m[1] === 'fba' ? 'fba' : 'full';
+  }
+
+  // Celdas que cuentan piezas (no cajas): Oficina y Piso FULL/FBA.
+  function esSuelta(warehouseId) {
+    return esOficina(warehouseId) || tipoPiso(warehouseId) !== null;
   }
 
   function obtenerMultiplo(sku, warehouseId) {
-    if (esOficina(warehouseId)) return 1;
+    if (esSuelta(warehouseId)) return 1;
     const clave = String(sku ?? '').trim().toUpperCase();
     return Object.prototype.hasOwnProperty.call(MULTIPLOS_POR_SKU, clave)
       ? MULTIPLOS_POR_SKU[clave]
@@ -84,7 +99,7 @@
     return { restaOrigen: n, sumaDestino: n, factor: 1, modo: 'directo' };
   }
 
-  const mod = { MULTIPLO_DEFAULT, MULTIPLOS_POR_SKU, esOficina, obtenerMultiplo, calcularTotalPiezas, sumarTotalPiezas, validarTraspaso, detalleTotalPiezas, convertirTraspaso };
+  const mod = { MULTIPLO_DEFAULT, MULTIPLOS_POR_SKU, esOficina, tipoPiso, esSuelta, obtenerMultiplo, calcularTotalPiezas, sumarTotalPiezas, validarTraspaso, detalleTotalPiezas, convertirTraspaso };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = mod;
   else root.ubicacionesLogica = mod;

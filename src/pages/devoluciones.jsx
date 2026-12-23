@@ -89,7 +89,7 @@ function PageDevoluciones({ user }) {
             </div>
             <label className="field" style={{ display: 'flex', alignItems: 'center', gap: 10, flexDirection: 'row', cursor: 'pointer' }}>
               <input type="checkbox" checked={reingreso} onChange={e => setReingreso(e.target.checked)}/>
-              <span>Reingresar a inventario <span className="td-muted" style={{ fontSize: 12 }}>(suma al stock de bodega)</span></span>
+              <span>Reingresar a inventario <span className="td-muted" style={{ fontSize: 12 }}>(suma al stock de bodega y a la tarjeta Oficina)</span></span>
             </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button className="btn btn-primary btn-sm" disabled={submitting} onClick={() => askConfirm(`¿Registrar devolución de ${cantidad} × ${prodObj?.nombre || selectedSku}?`, registrar)}>

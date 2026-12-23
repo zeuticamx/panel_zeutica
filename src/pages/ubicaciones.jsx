@@ -551,8 +551,8 @@ function PageUbicaciones({ user }) {
   const ubOrigenSel = rp_uM(() => ubicaciones.find(u => String(u.id) === String(trasOrigen)), [ubicaciones, trasOrigen]);
   const ubDestinoSel = rp_uM(() => ubicaciones.find(u => String(u.id) === String(trasDestino)), [ubicaciones, trasDestino]);
   const trasMult = window.ubicacionesLogica.obtenerMultiplo(selSku);
-  const trasOrigenEsOficina = window.ubicacionesLogica.esOficina(ubOrigenSel?.warehouse_id);
-  const trasDestinoEsOficina = window.ubicacionesLogica.esOficina(ubDestinoSel?.warehouse_id);
+  const trasOrigenEsOficina = window.ubicacionesLogica.esSuelta(ubOrigenSel?.warehouse_id);
+  const trasDestinoEsOficina = window.ubicacionesLogica.esSuelta(ubDestinoSel?.warehouse_id);
   const trasError = window.ubicacionesLogica.validarTraspaso({
     origenId: trasOrigen, destinoId: trasDestino, cantidad: trasCantidad, stockOrigen: ubOrigenSel?.cantidad,
     multiplo: trasMult, destinoEsOficina: trasDestinoEsOficina, origenEsOficina: trasOrigenEsOficina,
@@ -619,7 +619,7 @@ function PageUbicaciones({ user }) {
     const antes = L.calcularTotalPiezas(ub.cantidad, selSku, ub.warehouse_id);
     const despues = L.calcularTotalPiezas(ub.cantidad, selSku, codigo);
     if (antes !== despues) {
-      partes.push(`Atención: entra o sale de «Oficina», el total pasa de ${antes} a ${despues} piezas. Para empaquetar o desempaquetar usa Traspasar.`);
+      partes.push(`Atención: entra o sale de una celda que cuenta piezas (Oficina o Piso FULL/FBA), el total pasa de ${antes} a ${despues} piezas. Para empaquetar o desempaquetar usa Traspasar.`);
     }
     partes.push('Solo cambia la ubicación; la cantidad no se toca.');
     askConfirm(partes.join(' '), () => ejecutarMover(ub, codigo));
@@ -642,7 +642,7 @@ function PageUbicaciones({ user }) {
     const previo = ubicaciones.find(u => String(u.id) === String(form.id));
     if (previo && L.obtenerMultiplo(selSku, previo.warehouse_id) !== L.obtenerMultiplo(selSku, form.warehouse_id)) {
       askConfirm(
-        `La ubicación entra o sale de «Oficina»: el múltiplo de piezas de esta tarjeta cambia (${L.obtenerMultiplo(selSku, previo.warehouse_id)} → ${L.obtenerMultiplo(selSku, form.warehouse_id)} pzas/unidad). ¿Guardar de todas formas?`,
+        `La ubicación entra o sale de una celda que cuenta piezas (Oficina o Piso FULL/FBA): el múltiplo de piezas de esta tarjeta cambia (${L.obtenerMultiplo(selSku, previo.warehouse_id)} → ${L.obtenerMultiplo(selSku, form.warehouse_id)} pzas/unidad). ¿Guardar de todas formas?`,
         ejecutarGuardar
       );
       return;

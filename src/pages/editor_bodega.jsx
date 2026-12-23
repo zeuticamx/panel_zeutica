@@ -258,9 +258,9 @@ function EditorBodega({ disposicion, onRecargar, onCerrar }) {
     if (conTarjetas.length) {
       partes.push(`Cambian de ID celdas con tarjetas (todos los SKUs): ${conTarjetas.map(r => `${r.de} → ${r.a} (${r.tarjetas})`).join(', ')}.`);
     }
-    const oficina = conTarjetas.filter(r => U.esOficina(r.de) !== U.esOficina(r.a));
+    const oficina = conTarjetas.filter(r => U.esSuelta(r.de) !== U.esSuelta(r.a));
     if (oficina.length) {
-      partes.push(`Atención: ${oficina.map(r => `${r.de} → ${r.a}`).join(', ')} entra o sale de «Oficina»; cambia el múltiplo y el total de piezas de esas tarjetas.`);
+      partes.push(`Atención: ${oficina.map(r => `${r.de} → ${r.a}`).join(', ')} entra o sale de Oficina o Piso FULL/FBA; cambia el múltiplo y el total de piezas de esas tarjetas.`);
     }
     if (plan.desasignadas.length) {
       partes.push(`Quedan sin celda: ${plan.desasignadas.map(d => `${d.codigo} (${d.tarjetas})`).join(', ')}.`);
