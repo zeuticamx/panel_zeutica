@@ -1063,8 +1063,8 @@ const api = {
     return tryFetch(`/zeutica/crm/metricas/embudo${window.crmLogica.queryString(params)}`, { timeout: 10000 });
   },
   // ---- Prospectos (alta con datos de cliente + seguimiento + conversión) ----
-  // Vendedor sale del token: el backend filtra por dueño. Convertidos ocultos
-  // salvo ver_convertidos=true.
+  // Todos los usuarios ven todos los prospectos; ?vendedor= filtra por dueño.
+  // Convertidos ocultos salvo ver_convertidos=true.
   async prospectos(params = {}) {
     return listaConError(await tryFetch(`/zeutica/prospectos${window.crmLogica.queryString(params)}`));
   },
@@ -1297,6 +1297,11 @@ const api = {
   },
   async ordenEntregadaMostrador(folio, valor) {
     return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/entregada-mostrador`, {
+      method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
+    });
+  },
+  async ordenDespachado(folio, valor) {
+    return tryFetch(`/zeutica/ordenes-venta/${encodeURIComponent(folio)}/despachado`, {
       method: 'PATCH', body: JSON.stringify({ valor: !!valor }),
     });
   },

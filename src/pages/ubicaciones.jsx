@@ -1065,7 +1065,7 @@ function PageUbicaciones({ user }) {
                   key={idx} id={ub.id != null ? `ubi-card-${ub.id}` : undefined}>
                   {editIdx === idx ? (
                     <>
-                      <div className="card-header"><h3 className="card-title">Editar ubicación {idx + 1}</h3></div>
+                      <div className="card-header"><h3 className="card-title">Editar ubicación {idx + 1} — <span className="mono" style={{ color: 'var(--brand)' }}>{ub.sku || selSku}</span></h3></div>
                       <div className="card-body ubi-tras-grid">
                         <div className="field"><label className="field-label">Ubicación</label>
                           <input className="input mono" list="ubi-celdas" value={form.warehouse_id} onChange={e => set('warehouse_id', e.target.value)} placeholder="CEDIS-E5"/></div>
@@ -1083,11 +1083,10 @@ function PageUbicaciones({ user }) {
                     </>
                   ) : (
                     <>
-                      {ub.id != null && (
-                        <div className="card-header" style={{ paddingTop: 10, paddingBottom: 10 }}>
-                          <span className="mono td-muted" style={{ fontSize: 12 }}>ID #{ub.id}</span>
-                        </div>
-                      )}
+                      <div className="card-header" style={{ paddingTop: 10, paddingBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span className="mono" style={{ fontSize: 12, color: 'var(--brand)', fontWeight: 600 }} title="SKU de esta tarjeta">{ub.sku || selSku}</span>
+                        {ub.id != null && <span className="mono td-muted" style={{ fontSize: 12 }}>ID #{ub.id}</span>}
+                      </div>
                       <div className="card-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 14 }}>
                         {Object.entries(ub).filter(([k]) => k !== 'sku' && k !== 'id').map(([k, v]) => (
                           <div key={k}>

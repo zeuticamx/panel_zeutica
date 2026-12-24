@@ -108,7 +108,7 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
   const [histCotError, setHistCotError] = crr_uS('');
   const [histCotIntento, setHistCotIntento] = crr_uS(0);
   const [form, setForm] = crr_uS({
-    tipo: tipoInicial || '', notas: '', proxima_accion: '', proxima_fecha: '',
+    tipo: tipoInicial || '', fecha: L.hoyISO(), notas: '', proxima_accion: '', proxima_fecha: '',
     etapa: '', etapa_original: '', motivo_perdida: '',
   });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -215,7 +215,8 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
     const r = await window.api.crmRegistrarInteraccion(L.armarPayloadInteraccion(datos));
     setSaving(false);
     if (r.ok) {
-      toast.success('Interacción registrada', `${L.etiquetaTipo(form.tipo)} · ${cliente.nombre}${codigoFolio ? ` · ${codigoFolio}` : ''}`);
+      const fechaElegida = form.fecha && form.fecha !== hoy ? ` · ${window.fmt.date(form.fecha)}` : '';
+      toast.success('Interacción registrada', `${L.etiquetaTipo(form.tipo)} · ${cliente.nombre}${codigoFolio ? ` · ${codigoFolio}` : ''}${fechaElegida}`);
       onSaved?.(r.data);
       onClose();
     } else {
@@ -388,6 +389,21 @@ function CrmRegistroModal({ cliente: clienteInicial, tipo: tipoInicial, cotizaci
                 <span className="crm-tipo-emoji">{t.emoji}</span>{t.label}
               </button>
             ))}
+          </div>
+
+          {/* Fecha de la interacción: hoy por defecto; se puede capturar de días anteriores (nunca futura) */}
+          <div className="field">
+            <label className="field-label">Fecha de la interacción</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input type="date" className="input crm-date" max={hoy} value={form.fecha || hoy}
+                onChange={e => set('fecha', e.target.value)} aria-label="Fecha de la interacción"/>
+              {form.fecha && form.fecha !== hoy && (
+                <>
+                  <button type="button" className="crm-chip" onClick={() => set('fecha', hoy)}>Hoy</button>
+                  <span className="td-muted" style={{ fontSize: 12 }}>Se registrará con fecha anterior.</span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="field">

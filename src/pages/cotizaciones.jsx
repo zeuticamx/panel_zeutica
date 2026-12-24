@@ -60,139 +60,10 @@ const COT_COMENTARIOS = [
   'OTROS...',
 ];
 
-// Nombre legible de la lista de precios que manda el backend en el plan de duplicado.
-const COT_LISTAS_PRECIO = { precio: 'Precio A', precio_2: 'Precio B', precio_3: 'Precio C' };
-
-// Vista previa del duplicado: compara los precios de la cotización original con el precio
-// vigente del catálogo. No calcula nada: todo viene del backend (POST …/duplicar?simular=true).
-function DuplicarCotizacionModal({ estado, duplicando, onClose, onConfirm }) {
-  const plan = estado.plan;
-  const original = plan?.original || {};
-  const items = plan?.items || [];
-  const sinItems = !!plan && items.length === 0;
-  const colorCambio = c => (c === 'sube' ? 'var(--danger)' : c === 'baja' ? 'var(--success)' : 'var(--fg-2)');
-  const signoCambio = c => (c === 'sube' ? '▲' : c === 'baja' ? '▼' : '=');
-  const totales = plan ? [
-    ['Subtotal', original.subtotal, plan.subtotal],
-    ...(plan.descuento_porcentaje > 0 ? [[`Descuento (${plan.descuento_porcentaje}%)`, null, -plan.descuento_monto]] : []),
-    ['Envío', original.costo_envio, plan.costo_envio],
-    ['IVA (16%)', null, plan.iva],
-    ['Total', original.total, plan.total],
-  ] : [];
-
-  return (
-    <div className="modal-backdrop" onClick={() => { if (!duplicando) onClose(); }}>
-      <div className="modal" style={{ maxWidth: 720 }} onClick={e => e.stopPropagation()}>
-        <div className="card-header" style={{ padding: '16px 20px 12px' }}>
-          <div>
-            <h3 className="card-title">Duplicar cotización</h3>
-            <p className="card-subtitle mono" style={{ fontSize: 11 }}>{estado.cot.codigo_cotizacion} · {estado.cot.empresa}</p>
-          </div>
-          <button className="btn btn-ghost btn-icon btn-sm" disabled={duplicando} onClick={onClose}><Icon name="x" size={14}/></button>
-        </div>
-        <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ fontSize: 13, color: 'var(--fg-1)', lineHeight: 1.6, margin: 0 }}>
-            Se crea una cotización nueva con folio nuevo y los <b>precios vigentes del catálogo</b>. Nace
-            independiente: sin factura, sin guías ni seguimiento. La original no se modifica.
-          </p>
-
-          {estado.cargando && (
-            <p className="td-muted" style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
-              <span className="spinner"/> Consultando el precio vigente…
-            </p>
-          )}
-
-          {estado.error && (
-            <div style={{ fontSize: 13, color: 'var(--danger)' }}>{estado.error}</div>
-          )}
-
-          {plan && !estado.cargando && (
-            <>
-              {sinItems ? (
-                <div style={{ fontSize: 13, color: 'var(--danger)' }}>
-                  Ningún producto de esta cotización se puede volver a cotizar.
-                </div>
-              ) : (
-                <div style={{ maxHeight: 250, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 'var(--radius)' }}>
-                  <table className="table" style={{ fontSize: 12 }}>
-                    <thead>
-                      <tr>
-                        <th>Producto</th>
-                        <th className="td-right">Cant.</th>
-                        <th className="td-right">Antes</th>
-                        <th className="td-right">Ahora</th>
-                        <th className="td-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((f, i) => (
-                        <tr key={`${f.sku}-${i}`}>
-                          <td>
-                            <div>{f.nombre_producto}</div>
-                            <div className="mono td-muted" style={{ fontSize: 11 }}>
-                              {f.sku} · {COT_LISTAS_PRECIO[f.lista_precio] || f.lista_precio}
-                              {f.aviso ? ` · ${f.aviso}` : ''}
-                            </div>
-                          </td>
-                          <td className="td-right">{f.cantidad}</td>
-                          <td className="td-right mono td-muted">{window.fmt.mxn(f.precio_anterior)}</td>
-                          <td className="td-right mono" style={{ color: colorCambio(f.cambio) }} title={f.cambio === 'igual' ? 'Mismo precio' : 'Precio vigente distinto'}>
-                            {window.fmt.mxn(f.precio_nuevo)} {signoCambio(f.cambio)}
-                          </td>
-                          <td className="td-right mono">{window.fmt.mxn(f.total_linea)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {plan.omitidas.length > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--warn)' }}>
-                  <b>Se omiten {plan.omitidas.length} producto(s):</b>
-                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                    {plan.omitidas.map((o, i) => (
-                      <li key={`${o.sku}-${i}`}>{o.sku} · {o.nombre_producto} — {o.motivo}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {plan.avisos.length > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--warn)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {plan.avisos.map((a, i) => <span key={i}>• {a}</span>)}
-                </div>
-              )}
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '6px 18px', fontSize: 13, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-                <span/>
-                <span className="td-muted" style={{ textAlign: 'right', fontSize: 11 }}>Antes</span>
-                <span className="td-muted" style={{ textAlign: 'right', fontSize: 11 }}>Ahora</span>
-                {totales.map(([etiqueta, antes, ahora], i) => (
-                  <React.Fragment key={etiqueta}>
-                    <span className={i === totales.length - 1 ? '' : 'td-muted'}>{etiqueta}</span>
-                    <span className="mono" style={{ textAlign: 'right', color: antes == null ? 'var(--fg-2)' : undefined }}>
-                      {antes == null ? '—' : window.fmt.mxn(antes)}
-                    </span>
-                    <span className="mono" style={{ textAlign: 'right', fontWeight: i === totales.length - 1 ? 700 : 500 }}>
-                      {window.fmt.mxn(ahora)}
-                    </span>
-                  </React.Fragment>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button className="btn btn-secondary btn-sm" disabled={duplicando} onClick={onClose}>Volver</button>
-            <button className="btn btn-primary btn-sm" disabled={!plan || sinItems || estado.cargando || duplicando} onClick={onConfirm}>
-              {duplicando ? <><span className="spinner"/> Duplicando...</> : <><Icon name="copy" size={13}/> Duplicar y generar PDF</>}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+// Navega a Mis Seguimientos > Bitácora con el folio buscado (mismo mecanismo que «Ver cotización»).
+function cotIrABitacora(codigo) {
+  try { sessionStorage.setItem('zeutica-buscar-bitacora', codigo); } catch {}
+  window.dispatchEvent(new CustomEvent('zeutica-navegar', { detail: { pagina: 'crm_seguimientos' } }));
 }
 
 function PageCotizaciones({ user }) {
@@ -226,9 +97,12 @@ function PageCotizaciones({ user }) {
   const [cancelarModal, setCancelarModal] = rp_uS(null);
   const [motivoCancelar, setMotivoCancelar] = rp_uS('');
   const [cancelando, setCancelando] = rp_uS(null);
-  // Duplicar con precio vigente: { cot, cargando, plan, error } mientras se consulta el plan.
-  const [duplicarModal, setDuplicarModal] = rp_uS(null);
-  const [duplicando, setDuplicando] = rp_uS(false);
+  // Duplicar: abre el generador con el borrador de la cotización original (lo que se llenó
+  // antes de guardarla). `preparandoDuplicado` es el código cuyos productos se están consultando;
+  // `borradorPendiente` espera a que el efecto del formulario cargue los catálogos para aplicarse.
+  const borradorPendiente = rp_uR(null);
+  const [preparandoDuplicado, setPreparandoDuplicado] = rp_uS(null);
+  const [formTick, setFormTick] = rp_uS(0);
   const gerencia = window.AppShell.GERENCIA_USERS.includes(user);
   const CL = window.cotizacionLogica;
   // Registrar interacción desde una cotización abierta: { cot, cliente }.
@@ -261,12 +135,11 @@ function PageCotizaciones({ user }) {
   rp_uE(() => {
     const alPresionar = (e) => {
       if (e.key !== 'Escape') return;
-      if (duplicarModal && !duplicando) setDuplicarModal(null);
-      else if (cancelarModal && !cancelando) cerrarCancelar();
+      if (cancelarModal && !cancelando) cerrarCancelar();
     };
     window.addEventListener('keydown', alPresionar);
     return () => window.removeEventListener('keydown', alPresionar);
-  }, [duplicarModal, duplicando, cancelarModal, cancelando]);
+  }, [cancelarModal, cancelando]);
 
   // Guías Skydropx con su último estatus. Se pide una sola vez y se arma el mapa
   // por código de cotización; cada renglón solo lee su entrada.
@@ -314,24 +187,64 @@ function PageCotizaciones({ user }) {
 
   rp_uE(() => {
     if (!showForm) return;
+    let vigente = true;
     (async () => {
       const [cls, prods, codigo] = await Promise.all([
         window.api.clientes(),
         window.api.productos(),
         window.api.nuevoCodigo(),
       ]);
+      if (!vigente) return;
       setClientes(cls);
       setProductos(prods);
       // Sin código no se puede guardar: antes llegaba 'ZTC-ERR' y se alcanzaba
       // a registrar una cotización con ese código.
       if (codigo) setNuevoCodigo(codigo);
-      else toast.error('No se pudo obtener el folio', window.api.ultimoError?.error || 'El servidor no devolvió nuevo_codigo');
+      else {
+        setNuevoCodigo('');
+        toast.error('No se pudo obtener el folio', window.api.ultimoError?.error || 'El servidor no devolvió nuevo_codigo');
+      }
+      // Borrador de «Duplicar»: se aplicó cuando terminaron de cargar los catálogos.
+      const pend = borradorPendiente.current;
+      if (pend) {
+        borradorPendiente.current = null;
+        const b = window.cotizacionBorrador.armarBorrador(pend.cot, pend.items, cls, {
+          formasPago: COT_FORMAS_PAGO,
+          formaAlias: COT_ALIAS_FORMA_PAGO,
+          metodosPago: METODO_PAGO,
+          comentarios: COT_COMENTARIOS,
+        });
+        setSelectedCliente(b.cliente);
+        setItems(b.items);
+        setDescuento(b.descuento);
+        setTipoEnvio(b.tipoEnvio);
+        setFormaPago(b.metodoPago.startsWith('PPD')
+          ? COT_FORMA_PAGO_POR_DEFINIR
+          : (b.formaPago || COT_FORMAS_PAGO[0]));
+        setMetodoPago(b.metodoPago || METODO_PAGO[0]);
+        setComentario(b.comentario);
+        setComentarioCustom(b.comentarioCustom);
+        setListaPrecio('precio');
+        setCantidad(1);
+        if (prods.length > 0) {
+          setSelectedSku(prods[0].sku);
+          setPrecioManual(Number(prods[0].precio) || 0);
+        } else {
+          setSelectedSku('');
+          setPrecioManual(0);
+        }
+        if (!b.cliente) {
+          toast.warn('Cliente no encontrado', `No se encontró "${pend.cot.empresa}" en el catálogo; selecciona el cliente`);
+        }
+        return;
+      }
       if (prods.length > 0) {
         setSelectedSku(prods[0].sku);
         setPrecioManual(Number(prods[0].precio) || 0);
       }
     })();
-  }, [showForm]);
+    return () => { vigente = false; };
+  }, [showForm, formTick]);
 
   const metodoPagoEsPPD = metodoPago.startsWith('PPD');
 
@@ -373,6 +286,7 @@ function PageCotizaciones({ user }) {
   const removerItem = idx => setItems(prev => prev.filter((_, i) => i !== idx));
 
   const resetForm = () => {
+    borradorPendiente.current = null;
     setShowForm(false); setItems([]); setDescuento(0);
     setSelectedCliente(''); setFormaPago(COT_FORMAS_PAGO[0]); setMetodoPago(METODO_PAGO[0]);
     setComentario(COT_COMENTARIOS[0]); setComentarioCustom('');
@@ -499,38 +413,22 @@ function PageCotizaciones({ user }) {
     }
   };
 
-  // Duplicar con precio vigente: primero se simula (no escribe) para enseñar el comparativo.
+  // Duplicar: no crea nada en el servidor; abre el Generador de cotizaciones con el borrador
+  // de la cotización original (cliente, productos, precios de lista, descuento, envío,
+  // condiciones y comentario) y un folio nuevo. Al guardar se crea una cotización nueva.
   const abrirDuplicar = async (c) => {
-    setDuplicarModal({ cot: c, cargando: true, plan: null, error: '' });
-    const r = await window.api.duplicarCotizacion(c.codigo_cotizacion, true);
-    setDuplicarModal(prev => {
-      if (!prev || prev.cot.codigo_cotizacion !== c.codigo_cotizacion) return prev; // respuesta vieja
-      if (!r.ok) return { ...prev, cargando: false, error: r.detalle || r.error || 'No se pudo preparar el duplicado' };
-      return { ...prev, cargando: false, plan: r.data };
-    });
-  };
-
-  const confirmarDuplicar = async () => {
-    const c = duplicarModal?.cot;
-    if (!c || !duplicarModal?.plan || duplicarModal.plan.items.length === 0) return;
-    setDuplicando(true);
-    // Se vuelve a pedir sin simular: los precios se recalculan en el servidor al confirmar.
-    const r = await window.api.duplicarCotizacion(c.codigo_cotizacion, false);
-    setDuplicando(false);
-    if (!r.ok) {
-      // status 0 = sin respuesta: la copia pudo haberse creado, así que no se reintenta a ciegas.
-      const motivo = r.status === 0
-        ? `${r.error || 'Sin respuesta del servidor.'} La copia pudo haberse creado: revisa la lista antes de reintentar.`
-        : (r.detalle || r.error);
-      toast.error(`No se pudo duplicar ${c.codigo_cotizacion}`, motivo);
-      if (r.status === 404 || r.status === 409 || r.status === 0) { setDuplicarModal(null); await recargarCotizaciones(); }
+    if (preparandoDuplicado) return;
+    setPreparandoDuplicado(c.codigo_cotizacion);
+    const items = await window.api.cotizacionDetalle(c.id);
+    setPreparandoDuplicado(null);
+    if (!Array.isArray(items)) {
+      toast.error(`No se pudo abrir el borrador de ${c.codigo_cotizacion}`, 'No se pudieron cargar los productos de la cotización');
       return;
     }
-    setDuplicarModal(null);
-    toast.success('Cotización duplicada', `${c.codigo_cotizacion} → ${r.data.codigo_cotizacion}`);
-    window.fireConfetti();
-    await recargarCotizaciones();
-    verCotizacion(r.data.codigo_cotizacion);
+    borradorPendiente.current = { cot: c, items };
+    setShowForm(true);
+    // Si el formulario ya estaba abierto, el efecto no vuelve a correr solo con showForm.
+    setFormTick(t => t + 1);
   };
 
   // Fecha de hoy en YYYY-MM-DD para comparar contra fecha_vencimiento como texto.
@@ -613,7 +511,8 @@ function PageCotizaciones({ user }) {
           <p className="section-subtitle">Genera y da seguimiento a cotizaciones de clientes.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className={`btn btn-sm ${showForm ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setShowForm(v => !v)}>
+          <button className={`btn btn-sm ${showForm ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={() => { borradorPendiente.current = null; setShowForm(v => !v); }}>
             <Icon name="plus" size={13}/> {showForm ? 'Cerrar' : 'Nueva cotización'}
           </button>
         </div>
@@ -894,14 +793,6 @@ function PageCotizaciones({ user }) {
         </div>
       )}
 
-      {duplicarModal && (
-        <DuplicarCotizacionModal
-          estado={duplicarModal}
-          duplicando={duplicando}
-          onClose={() => setDuplicarModal(null)}
-          onConfirm={confirmarDuplicar}/>
-      )}
-
       {envioModal && window.SkydropxEnvioModal && (
         <window.SkydropxEnvioModal
           cot={envioModal}
@@ -1043,6 +934,11 @@ function PageCotizaciones({ user }) {
                               <Icon name="plus" size={12}/> Registrar interacción
                             </button>
                           )}
+                          <button className="btn btn-ghost btn-sm"
+                            title={`Ver bitácora de interacciones de la cotización ${codigo}`}
+                            onClick={() => cotIrABitacora(codigo)}>
+                            <Icon name="chat" size={12}/> Ver bitácora
+                          </button>
                           {c.vendido && !cancelada && (() => {
                             const orden = ordenes[codigo];
                             const est = CL.estadoVendida(orden);
@@ -1132,14 +1028,14 @@ function PageCotizaciones({ user }) {
                           </button>
                         );
                       })()}
-                      {window.AppShell.nivelActual() !== 'developer' && (
-                        <button className="btn btn-ghost btn-sm"
-                          disabled={duplicando || duplicarModal?.cot?.codigo_cotizacion === c.codigo_cotizacion}
-                          title="Duplicar con el precio vigente del catálogo"
-                          onClick={() => abrirDuplicar(c)}>
-                          <Icon name="copy" size={12}/> Duplicar
-                        </button>
-                      )}
+                      <button className="btn btn-ghost btn-sm"
+                        disabled={!!preparandoDuplicado}
+                        title="Abrir en el generador con los datos de esta cotización"
+                        onClick={() => abrirDuplicar(c)}>
+                        {preparandoDuplicado === c.codigo_cotizacion
+                          ? <span className="spinner"/>
+                          : <><Icon name="copy" size={12}/> Duplicar</>}
+                      </button>
                       <button className="btn btn-ghost btn-sm" disabled={verLoading === c.codigo_cotizacion} onClick={() => verCotizacion(c.codigo_cotizacion)}>
                         {verLoading === c.codigo_cotizacion ? <span className="spinner"/> : <>Ver <Icon name="chevRight" size={12}/></>}
                       </button>

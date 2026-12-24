@@ -1,6 +1,7 @@
 // ===== Zeutica — Prospectos (alta con datos de cliente + seguimiento + conversión) =====
 // Flujo: nuevo -> contactado (exige medio: whatsapp|correo|llamada) -> cotizacion -> convertido (automático).
-// Convertidos ocultos salvo toggle. Vendedor solo ve lo suyo (lo filtra el backend).
+// Convertidos ocultos salvo toggle. Todos los usuarios ven todos los prospectos (lo manda el backend);
+// escritura abierta al equipo salvo developer sobre ajenos; eliminar es del dueño o gerencia.
 const { useState: pr_uS, useEffect: pr_uE } = React;
 
 const PR_ETAPAS = [
@@ -82,7 +83,9 @@ function PrFormFields({ form, set }) {
 function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
-  const gerencia = window.AppShell.GERENCIA_USERS.includes(window.api.usuario);
+  const usuarioActual = window.api.usuario;
+  const gerencia = window.AppShell.GERENCIA_USERS.includes(usuarioActual);
+  const esDeveloper = window.AppShell.nivelActual() === 'developer';
   const [editando, setEditando] = pr_uS(false);
   const [formEdit, setFormEdit] = pr_uS(null);
   const [vendedorEdit, setVendedorEdit] = pr_uS('');
@@ -114,6 +117,10 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
 
   const p = ficha?.prospecto;
   const esConvertido = p?.etapa === 'convertido';
+  const esDueno = !!p && String(p.vendedor || '').trim().toLowerCase() === String(usuarioActual || '').trim().toLowerCase();
+  // Cartera abierta: cualquier vendedor opera; developer solo lo suyo. Manda el backend.
+  const puedeOperar = !!p && (gerencia || esDueno || !esDeveloper);
+  const puedeEliminar = !!p && (gerencia || esDueno);
   const setEdit = (k, v) => setFormEdit(f => ({ ...f, [k]: v }));
 
   const empezarEdicion = () => {
@@ -123,7 +130,7 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
     if (gerencia && vendedores.length === 0) window.api.crmVendedores().then(setVendedores);
   };
   // Abierto desde el lápiz de la tabla: entra directo a editar en cuanto carga la ficha.
-  pr_uE(() => { if (editarAlAbrir && p && !esConvertido && !formEdit) empezarEdicion(); }, [p]);
+  pr_uE(() => { if (editarAlAbrir && p && !esConvertido && puedeOperar && !formEdit) empezarEdicion(); }, [p]);
 
   // 404/409: el prospecto ya no existe o se convirtió mientras estaba abierto → refrescar la lista.
   const alFallar = async (r) => {
@@ -230,7 +237,12 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
               <div><span className="field-label">Medio contacto</span><div>{p.medio_contacto || '—'}</div></div>
               {esConvertido && <div><span className="field-label">Cliente</span><div className="mono">#{p.cliente_id}</div></div>}
             </div>}
-            {!esConvertido && !editando && (
+            {!esConvertido && !editando && !puedeOperar && (
+              <div className="td-muted" style={{ fontSize: 13 }}>
+                Solo lectura: tu cuenta (developer) no puede modificar prospectos de otro vendedor.
+              </div>
+            )}
+            {!esConvertido && !editando && puedeOperar && (
               <div className="field">
                 <label className="field-label">Etapa (nuevo → contactado → cotización)</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -249,7 +261,7 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
                 </div>
               </div>
             )}
-            {!esConvertido && !editando && (
+            {!esConvertido && !editando && puedeOperar && (
               <div className="field">
                 <label className="field-label">Nuevo seguimiento</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -306,14 +318,16 @@ function ProspectoFichaModal({ id, editarAlAbrir, onClose, onChanged }) {
             </button>
           </>) : (<>
           <button className="btn btn-secondary btn-sm" onClick={onClose}>Cerrar</button>
-          {p && !esConvertido && (<>
+          {p && !esConvertido && puedeOperar && (
             <button className="btn btn-secondary btn-sm" onClick={empezarEdicion}><Icon name="edit" size={13}/> Editar</button>
+          )}
+          {p && !esConvertido && puedeEliminar && (
             <button className="btn btn-secondary btn-sm" disabled={eliminando}
               onClick={() => askConfirm(`¿Eliminar al prospecto "${p.nombre}"? Sus seguimientos dejarán de verse.`, eliminarProspecto)}>
               {eliminando ? <span className="spinner"/> : <><Icon name="trash" size={13}/> Eliminar</>}
             </button>
-          </>)}
-          {p && !esConvertido && (
+          )}
+          {p && !esConvertido && puedeOperar && (
             <button className="btn btn-primary btn-sm" disabled={convirtiendo}
               onClick={() => askConfirm(`¿Convertir a "${p.nombre}" en cliente del sistema?`, convertir)}>
               {convirtiendo ? <><span className="spinner"/> Convirtiendo...</> : <><Icon name="check" size={13}/> Convertir a cliente</>}
@@ -339,7 +353,12 @@ function PageProspectos({ embedded, onConverted, fichaInicialId }) {
   const [saving, setSaving] = pr_uS(false);
   const [fichaId, setFichaId] = pr_uS(null);
   const [fichaEditar, setFichaEditar] = pr_uS(false);
-  const gerencia = window.AppShell.GERENCIA_USERS.includes(window.api.usuario);
+  const usuarioActual = window.api.usuario;
+  const gerencia = window.AppShell.GERENCIA_USERS.includes(usuarioActual);
+  const esDeveloper = window.AppShell.nivelActual() === 'developer';
+  const esDuenoFila = (p) => String(p.vendedor || '').trim().toLowerCase() === String(usuarioActual || '').trim().toLowerCase();
+  const puedeOperarFila = (p) => gerencia || esDuenoFila(p) || !esDeveloper;
+  const puedeEliminarFila = (p) => gerencia || esDuenoFila(p);
   const abrirFicha = (id, editar = false) => { setFichaEditar(editar); setFichaId(id); };
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -439,10 +458,10 @@ function PageProspectos({ embedded, onConverted, fichaInicialId }) {
         </div>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>ID</th><th>Prospecto</th><th>Contacto</th><th>Etapa</th><th>Seguimientos</th>{gerencia && <th>Vendedor</th>}<th></th></tr></thead>
+            <thead><tr><th>ID</th><th>Prospecto</th><th>Contacto</th><th>Etapa</th><th>Seguimientos</th><th>Vendedor</th><th></th></tr></thead>
             <tbody>
-              {cargando && <tr><td colSpan={7} className="td-muted"><span className="spinner"/> Cargando…</td></tr>}
-              {!cargando && lista.length === 0 && <tr><td colSpan={7} className="td-muted" style={{ textAlign: 'center', padding: 24 }}>Sin prospectos. Crea el primero con “Nuevo prospecto”.</td></tr>}
+              {cargando && <tr><td colSpan={8} className="td-muted"><span className="spinner"/> Cargando…</td></tr>}
+              {!cargando && lista.length === 0 && <tr><td colSpan={8} className="td-muted" style={{ textAlign: 'center', padding: 24 }}>Sin prospectos. Crea el primero con “Nuevo prospecto”.</td></tr>}
               {!cargando && lista.map(p => (
                 <tr key={p.id}>
                   <td className="mono td-muted">#{p.id}</td>
@@ -453,13 +472,13 @@ function PageProspectos({ embedded, onConverted, fichaInicialId }) {
                   <td className="td-muted" style={{ fontSize: 12 }}>{p.telefono || ''}{p.telefono && p.email ? ' · ' : ''}{p.email || ''}</td>
                   <td>{prEtapaBadge(p.etapa)}{p.medio_contacto && <div className="td-muted" style={{ fontSize: 11 }}>{p.medio_contacto}</div>}</td>
                   <td className="td-muted">{p.total_seguimientos || 0}{p.ultimo_seguimiento ? ` · ${window.fmt.relative(p.ultimo_seguimiento)}` : ''}</td>
-                  {gerencia && <td className="td-muted">{p.vendedor || '—'}</td>}
+                  <td className="td-muted">{p.vendedor || '—'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn btn-sm btn-secondary" title="Abrir ficha y seguimiento" onClick={() => abrirFicha(p.id)} style={{ marginRight: 4 }}><Icon name="eye" size={12}/></button>
-                    {p.etapa !== 'convertido' && (
+                    {p.etapa !== 'convertido' && puedeOperarFila(p) && (
                       <button className="btn btn-sm btn-secondary" title="Editar" onClick={() => abrirFicha(p.id, true)} style={{ marginRight: 4 }}><Icon name="edit" size={12}/></button>
                     )}
-                    {p.etapa !== 'convertido' && (
+                    {p.etapa !== 'convertido' && puedeEliminarFila(p) && (
                       <button className="btn btn-sm btn-secondary" title="Eliminar" onClick={() => askConfirm(`¿Eliminar al prospecto "${p.nombre}"?`, () => eliminar(p))}><Icon name="trash" size={12}/></button>
                     )}
                   </td>

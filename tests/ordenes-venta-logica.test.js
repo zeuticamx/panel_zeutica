@@ -65,6 +65,8 @@ test('textoEnvio: sin envío, mostrador, último y contador', () => {
   assert.deepEqual(L.textoEnvio({ activos: 0, ultimo: null, entregada_mostrador: false }),
     { texto: 'Sin envío', detalle: null, tono: 'muted', contador: null });
   assert.equal(L.textoEnvio({ activos: 0, ultimo: null, entregada_mostrador: true }).texto, 'Entregada en mostrador');
+  assert.equal(L.textoEnvio({ activos: 0, ultimo: null, entregada_mostrador: false, despachado: true }).texto, 'Despachado');
+  assert.equal(L.textoEnvio({ activos: 0, ultimo: null, entregada_mostrador: true, despachado: true }).texto, 'Entregada en mostrador');
   const e = L.textoEnvio({
     activos: 3, entregada_mostrador: false,
     ultimo: { carrier: 'DHL', guia: '123', estatus: 'in_transit', estatus_texto: 'En tránsito', numero_envio: 3 },
@@ -105,6 +107,8 @@ test('puedeMarcar: developer lee, cancelada bloquea, factura enviada exige folio
   assert.equal(sin.ok, false);
   assert.match(sin.motivo, /factura vinculada/i);
   assert.equal(L.puedeMarcar({ estado: 'activa', factura: { folio: null } }, 'mostrador', 'ventas').ok, true);
+  assert.equal(L.puedeMarcar(orden, 'despachado', 'ventas').ok, true);
+  assert.equal(L.puedeMarcar({ ...orden, estado: 'cancelada' }, 'despachado', 'ventas').ok, false);
 });
 
 test('accionesGuia: sin número, ambos deshabilitados con motivo; sin paquetería solo rastrear', () => {

@@ -419,7 +419,7 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   };
 
   const marcar = async (cual, valor) => {
-    const fn = cual === 'factura' ? window.api.ordenFacturaEnviada : window.api.ordenEntregadaMostrador;
+    const fn = { factura: window.api.ordenFacturaEnviada, mostrador: window.api.ordenEntregadaMostrador, despachado: window.api.ordenDespachado }[cual];
     setOcupado(true);
     const r = await fn(folio, valor);
     setOcupado(false);
@@ -482,6 +482,7 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
   const cot = L.textoCotizacion(orden.cotizacion);
   const pFac = L.puedeMarcar(orden, 'factura', nivel);
   const pMos = L.puedeMarcar(orden, 'mostrador', nivel);
+  const pDesp = L.puedeMarcar(orden, 'despachado', nivel);
   const envio = orden.envio || {};
   const fc = orden.factura_cotizacion;
   const pSeg = L.puedeMarcar(orden, 'seguimiento', nivel);
@@ -541,6 +542,9 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
           {envio.entregada_mostrador && (
             <div className="td-muted">Entregada en mostrador por {envio.mostrador_por || '—'} el {L.fecha(envio.mostrador_fecha)}</div>
           )}
+          {envio.despachado && (
+            <div className="td-muted">Despachado por {envio.despachado_por || '—'} el {L.fecha(envio.despachado_fecha)}</div>
+          )}
           <div className="ov-marcas">
             <button className="btn btn-secondary btn-sm" disabled={ocupado || !(pFac.ok || orden.factura?.enviada_cliente)}
               title={pFac.ok ? '' : pFac.motivo} onClick={() => alternar('factura', 'Factura enviada al cliente', orden.factura?.enviada_cliente)}>
@@ -549,6 +553,10 @@ function OvDetalle({ folio, resumen, nivel, user, onCambio, onVerCotizacion }) {
             <button className="btn btn-secondary btn-sm" disabled={ocupado || !(pMos.ok || envio.entregada_mostrador) || nivel === 'developer'}
               title={pMos.ok ? '' : pMos.motivo} onClick={() => alternar('mostrador', 'Entregada en mostrador', envio.entregada_mostrador)}>
               {envio.entregada_mostrador ? 'Quitar «Entregada en mostrador»' : 'Marcar entregada en mostrador'}
+            </button>
+            <button className="btn btn-secondary btn-sm" disabled={ocupado || !(pDesp.ok || envio.despachado) || nivel === 'developer'}
+              title={pDesp.ok ? '' : pDesp.motivo} onClick={() => alternar('despachado', 'Despachado', envio.despachado)}>
+              {envio.despachado ? 'Quitar «Despachado»' : 'Marcar despachado'}
             </button>
           </div>
           <div className="ov-factura">

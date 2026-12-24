@@ -73,6 +73,14 @@
     return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
   }
 
+  // 'YYYY-MM-DD' existente en el calendario (no solo el patrón).
+  function esFechaISO(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '').trim());
+    if (!m) return false;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
+  }
+
   function hoyISO(ahora = new Date()) {
     return fechaISO(ahora);
   }
@@ -105,6 +113,12 @@
   function validarInteraccion(form, hoy = hoyISO()) {
     if (!form?.cliente_id) return 'Selecciona un cliente';
     if (!tipo(form.tipo)) return 'Elige el tipo de interacción';
+    // La interacción puede ser de días anteriores (no futura); la fecha compromiso, solo de hoy en adelante.
+    const fecha = String(form.fecha ?? '').trim();
+    if (fecha) {
+      if (!esFechaISO(fecha)) return 'La fecha de la interacción no es válida (AAAA-MM-DD)';
+      if (fecha > hoy) return 'La fecha de la interacción no puede estar en el futuro';
+    }
     if (form.proxima_fecha && form.proxima_fecha < hoy) return 'La fecha compromiso no puede estar en el pasado';
     if (String(form.notas || '').length > MAX_NOTAS) return `Las notas admiten máximo ${MAX_NOTAS} caracteres`;
     if (form.etapa && !etapa(form.etapa)) return 'Etapa no válida';
@@ -239,11 +253,19 @@
     return `${meses[a.getMonth()].charAt(0).toUpperCase() + meses[a.getMonth()].slice(1)} de ${a.getFullYear()}`;
   }
 
-  // Solo manda lo capturado: el backend pone fecha=ahora y el vendedor sale del token.
+  // Solo manda lo capturado: si no hay fecha de interacción (hoy), el backend pone fecha=ahora
+  // y el vendedor sale del token. Un día anterior viaja con la hora local actual para ordenar
+  // dentro de ese día en la bitácora.
   // La etapa va solo si cambió respecto a la actual del cliente.
-  function armarPayloadInteraccion(form) {
+  function armarPayloadInteraccion(form, ahora = new Date()) {
     const p = { cliente_id: Number(form.cliente_id), tipo: form.tipo };
     const texto = (v) => String(v ?? '').trim();
+    const fecha = texto(form.fecha);
+    if (fecha && esFechaISO(fecha) && fecha !== fechaISO(ahora)) {
+      const d = ahora instanceof Date ? ahora : new Date(ahora);
+      const dos = (n) => String(n).padStart(2, '0');
+      p.fecha = `${fecha}T${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
+    }
     if (texto(form.cotizacion_codigo)) p.cotizacion_codigo = texto(form.cotizacion_codigo);
     if (form.resultado) p.resultado = form.resultado;
     if (texto(form.notas)) p.notas = texto(form.notas);
@@ -379,7 +401,7 @@
   const mod = {
     TIPOS, RESULTADOS, ETAPAS, ATAJOS_FECHA, MAX_NOTAS, TIPOS_EVENTO, ESTADOS_EVENTO,
     etapa, tipo, tipoEvento, etiquetaEtapa, etiquetaTipo, etiquetaTipoEvento, etiquetaResultado,
-    fechaISO, hoyISO, sumarDias, rangoPreset, textoAtraso,
+    fechaISO, hoyISO, sumarDias, rangoPreset, textoAtraso, esFechaISO,
     validarInteraccion, validarInteraccionRegistro, armarPayloadInteraccion, validarEvento, armarPayloadEvento,
     nombresIguales, folioCotizacion, cotizacionesLigables,
     puedeEditarSeguimiento, puedeEliminarActividad, esAjeno, conVersion, textoEditado,

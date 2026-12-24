@@ -59,6 +59,32 @@ test('validarInteraccionRegistro exige notas y próximo seguimiento (el panel lo
   assert.equal(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada' }, HOY), null);
 });
 
+test('fecha de la interacción: acepta días anteriores, rechaza futura o inválida', () => {
+  assert.equal(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', fecha: HOY }, HOY), null);
+  assert.equal(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', fecha: '2026-09-25' }, HOY), null);
+  assert.match(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', fecha: '2026-10-02' }, HOY), /futuro/);
+  assert.match(crm.validarInteraccion({ cliente_id: 1, tipo: 'llamada', fecha: '2026-02-30' }, HOY), /no es válida/);
+  const base = { cliente_id: 1, tipo: 'llamada', notas: 'Habló de precios', proxima_fecha: '2026-10-05' };
+  assert.equal(crm.validarInteraccionRegistro({ ...base, fecha: '2026-09-25' }, HOY), null);
+  assert.match(crm.validarInteraccionRegistro({ ...base, fecha: '2026-10-02' }, HOY), /futuro/);
+});
+
+test('armarPayloadInteraccion manda días anteriores con la hora local y omite la de hoy', () => {
+  const ahora = new Date(2026, 9, 1, 14, 5, 9);
+  assert.deepEqual(
+    crm.armarPayloadInteraccion({ cliente_id: 7, tipo: 'llamada', fecha: '2026-09-29' }, ahora),
+    { cliente_id: 7, tipo: 'llamada', fecha: '2026-09-29T14:05:09' },
+  );
+  assert.deepEqual(
+    crm.armarPayloadInteraccion({ cliente_id: 7, tipo: 'llamada', fecha: HOY }, ahora),
+    { cliente_id: 7, tipo: 'llamada' },
+  );
+  assert.deepEqual(
+    crm.armarPayloadInteraccion({ cliente_id: 7, tipo: 'llamada', fecha: '' }, ahora),
+    { cliente_id: 7, tipo: 'llamada' },
+  );
+});
+
 test('fechas locales: sumarDias cruza meses y hoyISO no usa UTC', () => {
   assert.equal(crm.sumarDias('2026-09-29', 3), '2026-10-02');
   assert.equal(crm.sumarDias('2026-12-31', 1), '2027-01-01');

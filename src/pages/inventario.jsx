@@ -3,10 +3,10 @@ const { useState: inv_uS, useEffect: inv_uE, useMemo: inv_uM } = React;
 
 function exportarInventarioCSV(productos, verCosto = false) {
   // Sin permiso de costo, la columna ni siquiera viaja en el archivo.
-  const headers = ['SKU','Nombre','Categoría','Ubicación','Stock Bodega','Stock FBA','Stock Clean','Stock Mínimo', ...(verCosto ? ['Costo Total'] : []), 'Precio A','Precio B','Precio C'];
+  const headers = ['SKU','Nombre','Categoría','Ubicación','Stock Bodega','Stock Clean','Stock Mínimo', ...(verCosto ? ['Costo Total'] : []), 'Precio A','Precio B','Precio C'];
   const rows = productos.map(p => [
     p.sku, p.nombre, p.categoria, p.ubicacion ?? '',
-    p.stock_bodega, p.stock_fba ?? '', p.stock_clean ?? '',
+    p.stock_bodega, p.stock_clean ?? '',
     p.stock_minimo, ...(verCosto ? [p.costo_total ?? ''] : []), p.precio, p.precio_2 ?? '', p.precio_3 ?? ''
   ]);
   const csv = [headers, ...rows]
@@ -361,14 +361,14 @@ function PageInventario({ user }) {
           <table className="table">
             <thead><tr>
               <th>SKU</th><th>Producto</th><th>Categoría</th>
-              <th className="td-right">Stock</th><th className="td-right">Stock FBA</th><th className="td-right">Stock Clean</th><th className="td-right">Stock Total</th><th className="td-right">Mínimo</th>
+              <th className="td-right">Stock</th><th className="td-right">Stock Clean</th><th className="td-right">Stock Total</th><th className="td-right">Mínimo</th>
               {verCosto && <th className="td-right">Costo</th>}<th className="td-right">Precio</th><th className="td-right">Precio B</th><th className="td-right">Precio C</th><th></th>
             </tr></thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={verCosto ? 13 : 12} style={{ textAlign: 'center', padding: 40 }}><span className="spinner"/></td></tr>
+                <tr><td colSpan={verCosto ? 12 : 11} style={{ textAlign: 'center', padding: 40 }}><span className="spinner"/></td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={verCosto ? 13 : 12} className="empty">Sin resultados</td></tr>
+                <tr><td colSpan={verCosto ? 12 : 11} className="empty">Sin resultados</td></tr>
               ) : filtered.map(p => {
                 const ratio = p.stock_bodega / p.stock_minimo;
                 const tone = ratio < 0.3 ? 'danger' : ratio < 1 ? 'warn' : 'success';
@@ -380,7 +380,6 @@ function PageInventario({ user }) {
                       <td>{p.nombre}</td>
                       <td><span className="badge">{p.categoria}</span></td>
                       <td className="td-right mono"><span className={`badge badge-${tone}`}><span className="badge-dot"/>{p.stock_bodega}</span></td>                      
-                      <td className="td-right td-muted mono">{p.stock_fba ?? '—'}</td>
                       <td className="td-right td-muted mono">{p.stock_clean ?? '—'}</td>
                       <td className="td-right td-muted mono">{p.stock_total ?? '—'}</td>
                       <td className="td-right td-muted mono">{p.stock_minimo}</td>
@@ -408,7 +407,7 @@ function PageInventario({ user }) {
                     </tr>
                     {isExpanded && (
                       <tr>
-                        <td colSpan={verCosto ? 13 : 12} className="expanded-cell">
+                        <td colSpan={verCosto ? 12 : 11} className="expanded-cell">
                           <UbicPanel cache={ubicCache[p.sku]} sku={p.sku} />
                         </td>
                       </tr>

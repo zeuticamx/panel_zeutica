@@ -100,9 +100,9 @@
     if (!e) return { texto: SIN_DATO, detalle: null, tono: 'muted', contador: null };
     const u = e.ultimo;
     if (!u) {
-      return e.entregada_mostrador
-        ? { texto: 'Entregada en mostrador', detalle: null, tono: 'ok', contador: null }
-        : { texto: 'Sin envío', detalle: null, tono: 'muted', contador: null };
+      if (e.entregada_mostrador) return { texto: 'Entregada en mostrador', detalle: null, tono: 'ok', contador: null };
+      if (e.despachado) return { texto: 'Despachado', detalle: null, tono: 'info', contador: null };
+      return { texto: 'Sin envío', detalle: null, tono: 'muted', contador: null };
     }
     return {
       texto: u.estatus_texto || u.estatus || SIN_DATO,

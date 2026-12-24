@@ -412,19 +412,22 @@ function crsUsarDebounce(valor, ms = 300) {
   return v;
 }
 
-function CrmBitacoraPropia({ vendedor, version, onFicha }) {
+function CrmBitacoraPropia({ vendedor, version, onFicha, qInicial = '' }) {
   const L = window.crmLogica;
   const F = window.crmFiltros;
   const base = crs_uM(() => L.rangoPreset('30d'), []);
+  const inicial = String(qInicial || '').trim();
   const [items, setItems] = crs_uS([]);
   const [total, setTotal] = crs_uS(0);
   const [cargando, setCargando] = crs_uS(true);
   const [error, setError] = crs_uS('');
-  const [qInput, setQInput] = crs_uS('');
+  const [qInput, setQInput] = crs_uS(inicial);
   const [tipos, setTipos] = crs_uS([]);
   const [resultados, setResultados] = crs_uS([]);
-  const [desde, setDesde] = crs_uS(base.desde);
-  const [hasta, setHasta] = crs_uS(base.hasta);
+  // Si se llega desde «Ver bitácora» de una cotización, se amplía el rango a un año
+  // para que aparezcan interacciones de la cotización aunque tengan más de 30 días.
+  const [desde, setDesde] = crs_uS(() => (inicial ? L.sumarDias(L.hoyISO(), -365) : base.desde));
+  const [hasta, setHasta] = crs_uS(() => (inicial ? L.hoyISO() : base.hasta));
   const reqRef = crs_uR(0);
   const POR_PAGINA = 50;
   const q = crsUsarDebounce(qInput);
@@ -513,7 +516,16 @@ function PageCrmSeguimientos() {
   const toast = window.useToast();
   const [askConfirm, ConfirmModal] = window.useConfirm();
   const gerencia = window.crmEsGerencia();
-  const [tab, setTab] = crs_uS('seguimientos');
+  // «Ver bitácora» de Cotizaciones deja el folio en sessionStorage: abre la pestaña
+  // Bitácora con esa búsqueda precargada.
+  const [bitacoraInicial] = crs_uS(() => {
+    try {
+      const v = sessionStorage.getItem('zeutica-buscar-bitacora') || '';
+      sessionStorage.removeItem('zeutica-buscar-bitacora');
+      return v;
+    } catch { return ''; }
+  });
+  const [tab, setTab] = crs_uS(bitacoraInicial ? 'bitacora' : 'seguimientos');
   const [seg, setSeg] = crs_uS({
     vencidos: [], hoy: [], proximos: [], totales: { vencidos: 0, hoy: 0, proximos: 0 },
     prospectos: { vencidos: [], hoy: [], proximos: [], totales: { vencidos: 0, hoy: 0, proximos: 0 } },
@@ -682,7 +694,7 @@ function PageCrmSeguimientos() {
           : <div className="empty" style={{ padding: 40 }}>Prospectos no disponible (revisa la versión del archivo).</div>
       )}
       {tab === 'cartera' && <CrmCartera vendedor={vendedor || undefined} version={version} onRegistrar={abrirRegistro} onFicha={setFichaId}/>}
-      {tab === 'bitacora' && <CrmBitacoraPropia vendedor={vendedor || undefined} version={version} onFicha={setFichaId}/>}
+      {tab === 'bitacora' && <CrmBitacoraPropia vendedor={vendedor || undefined} version={version} onFicha={setFichaId} qInicial={bitacoraInicial}/>}
       {tab === 'calendario' && (
         window.CrmCalendario
           ? <window.CrmCalendario vendedor={vendedor || undefined} version={version} onRegistrar={abrirRegistro} onFicha={setFichaId} onProspecto={abrirProspecto} onChanged={refrescar}/>
